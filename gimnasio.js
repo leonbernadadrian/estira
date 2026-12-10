@@ -15,26 +15,27 @@ const DAYS = [
     ["curl-predicador", "Curl predicador", "Con barra Z o máquina", "3 × 8–12", "La parte baja es la más dura y en estudios fue el curl que más hizo crecer."],
     ["curl-inclinado", "Curl inclinado con mancuernas", "Banco a unos 45°", "2 × 10–12", "Estira la cabeza larga del bíceps al tener el brazo por detrás del cuerpo."],
   ]},
-  { n: 3, c: "var(--d3)", title: "Pierna", note: "8 series de cuádriceps · 6 de femoral · 3 de gemelo", ex: [
-    ["sentadilla", "Sentadilla", "Con barra o hack squat; baja hasta por debajo del paralelo", "3 × 6–10", "En estudios, bajar más hizo crecer más el cuádriceps y el glúteo."],
+  { n: 3, c: "var(--d3)", title: "Pierna", note: "7 series de cuádriceps · 6 de femoral · 3 de gemelo", ex: [
+    ["prensa", "Prensa", "Pies a la anchura de los hombros; baja hasta unos 90° o algo más, sin despegar la cadera", "4 × 8–12", "Es el ejercicio principal de cuádriceps y glúteo del día: se carga mucho peso con la espalda apoyada y sin agarre."],
     ["rumano", "Peso muerto rumano", "Rodillas algo flexionadas y espalda neutra", "3 × 8–10", "Trabaja femoral y glúteo muy estirados."],
-    ["prensa", "Prensa", "Pies a la anchura de los hombros", "2 × 10–12", "Suma trabajo de cuádriceps sin cargar la espalda."],
     ["curl-femoral-sentado", "Curl femoral sentado", "Inclínate un poco hacia delante", "3 × 10–12", "Hizo crecer el femoral más que el curl tumbado (estudio de Maeo, 2021)."],
-    ["extension-cuadriceps", "Extensión de cuádriceps", "Pausa de 1 segundo arriba", "3 × 12–15", "La única forma de trabajar bien el recto femoral, la parte del cuádriceps que las sentadillas apenas trabajan."],
+    ["extension-cuadriceps", "Extensión de cuádriceps", "Pausa de 1 segundo arriba", "3 × 12–15", "La única forma de trabajar bien el recto femoral, la parte del cuádriceps que la prensa apenas trabaja."],
     ["gemelos", "Gemelos de pie", "Pausa de 2 segundos abajo, estirado", "3 × 10–15", "El gemelo responde mejor cuando trabaja en la parte baja, estirado."],
   ]},
-  { n: 4, c: "var(--d4)", title: "Hombro y abdominales", note: "9 series de hombro · 6 de abdominales · extra de brazos opcional", ex: [
+  { n: 4, c: "var(--d4)", title: "Hombro y abdominales", note: "9 series de hombro · 6 de abdominales · 2 de antebrazo · extra de brazos opcional", ex: [
     ["press-militar", "Press militar con mancuernas sentado", "Banco a 80–90°", "3 × 6–10", "Base para el deltoides anterior y lateral."],
     ["laterales-polea", "Elevaciones laterales en polea", "Polea baja, un brazo cada vez, por detrás del cuerpo", "4 × 12–20", "La polea mantiene la tensión abajo; con mancuerna la parte baja casi no pesa."],
     ["pajaro", "Pec deck invertido (posterior)", "Sentado de cara al respaldo, brazos casi rectos, abre hasta la línea de los hombros", "2 × 12–15", "Completa el hombro por detrás y ayuda a la postura."],
     ["crunch-maquina", "Crunch abdominal en máquina", "Ajusta el asiento para que el eje de giro quede a la altura del ombligo", "3 × 10–15", "Permite cargar peso con el cuerpo apoyado, sin colgarte ni tirar del hombro."],
     ["crunch-inverso", "Elevación de piernas en el suelo (crunch inverso)", "Tumbado, rodillas dobladas a 90°; sube la pelvis, no balancees las piernas", "3 × 10–15", "Trabaja la parte baja del abdomen sin cargar el hombro, y complementa la máquina, que trabaja la parte alta."],
+    ["curl-muneca", "Curl de muñeca", "Antebrazo apoyado en un banco o en la rodilla, palmas hacia arriba, con mancuerna o barra Z ligera", "2 × 12–15", "Fortalece el antebrazo y el agarre, que es lo que suele fallar antes que la espalda o el bíceps en los remos, las dominadas y el rumano."],
   ], extra: "<b>Extra de brazos (opcional, 10 min):</b> 2 series de curl con mancuernas y 2 de extensión de tríceps sobre la cabeza. Así entrenas los brazos dos veces por semana, que suele funcionar mejor que una." },
 ];
 
 const $ = (id) => document.getElementById(id);
 const TABS = [...DAYS];
-const NOMBRE = Object.fromEntries([["pullover", { name: "Pullover en polea", dia: 2 }], ...DAYS.flatMap(d => d.ex.map(e => [e[0], { name: e[1], dia: d.n }]))]);
+// pullover y sentadilla ya no están en la rutina, pero sus anotaciones antiguas siguen saliendo en el Historial con su nombre
+const NOMBRE = Object.fromEntries([["pullover", { name: "Pullover en polea", dia: 2 }], ["sentadilla", { name: "Sentadilla", dia: 3 }], ...DAYS.flatMap(d => d.ex.map(e => [e[0], { name: e[1], dia: d.n }]))]);
 const HIST = TABS.length; // índice de la pestaña Historial
 const MED = HIST + 1;  // vista Perfil (botón de arriba a la derecha)
 let perfil = {}; let docPerfil = null;
@@ -63,6 +64,54 @@ const isoHoy = () => { const d = new Date(); return `${d.getFullYear()}-${String
 const fmtFecha = (iso, largo) => new Date(iso + "T12:00:00").toLocaleDateString("es-ES", largo ? { weekday: "long", day: "numeric", month: "long" } : { day: "numeric", month: "short", year: "2-digit" }).replace(".", "");
 const deEjercicio = (id) => historial.filter(h => h.ej === id).sort((a, b) => b.ts - a.ts);
 
+// ---- Máquina o variante y apunte de cada ejercicio ----
+// Se eligen al entrenar y viajan dentro de la anotación del día (campos opcionales: las anotaciones antiguas no los tienen y cuentan como "la de siempre").
+// Cada variante se compara solo consigo misma: última vez, sugerencia de peso, calentamiento y récords.
+const normVar = (s) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+let metaHoy = { fecha: isoHoy(), ej: {} }, vnAbiertos = new Set();   // metaHoy.ej[id] = { variante, nota }: lo elegido hoy antes de guardar la primera serie
+try { const t = JSON.parse(localStorage.getItem("rutina-meta-hoy")); if (t?.fecha === isoHoy() && t.ej && typeof t.ej === "object") metaHoy = t; } catch {}
+const entradaDeHoy = (id) => historial.filter(h => h.ej === id && h.fecha === isoHoy() && !cerrada(h)).sort((a, b) => b.ts - a.ts)[0];
+function metaDe(id) {
+  if (metaHoy.fecha !== isoHoy()) metaHoy = { fecha: isoHoy(), ej: {} };   // la app lleva abierta desde ayer
+  const m = metaHoy.ej[id];
+  if (m) return { variante: m.variante || "", nota: m.nota || "" };
+  const h = entradaDeHoy(id);
+  return { variante: h?.variante || "", nota: h?.nota || "" };
+}
+function variantesDe(id) {
+  const vistas = new Set(), lista = [];
+  deEjercicio(id).forEach(h => { const v = (h.variante || "").trim(), k = normVar(v); if (v && !vistas.has(k)) { vistas.add(k); lista.push(v); } });
+  return lista.slice(0, 6);
+}
+const camposMeta = (m) => ({ ...(m.variante ? { variante: m.variante } : {}), ...(m.nota ? { nota: m.nota } : {}) });
+async function ponerMeta(id, cambios) {
+  const m = { ...metaDe(id), ...cambios };
+  m.variante = String(m.variante || "").trim().replace(/\s+/g, " ").slice(0, 40); m.nota = String(m.nota || "").trim().slice(0, 120);
+  m.variante = variantesDe(id).find(v => normVar(v) === normVar(m.variante)) || m.variante;   // "polea ALTERNATIVA" es la misma que "Polea alternativa"
+  metaHoy.ej[id] = m;
+  try { localStorage.setItem("rutina-meta-hoy", JSON.stringify(metaHoy)); } catch {}
+  const hoyEs = historial.filter(h => h.ej === id && h.fecha === isoHoy() && !cerrada(h));   // lo que ya está anotado hoy se actualiza
+  hoyEs.forEach(h => { delete h.variante; delete h.nota; Object.assign(h, camposMeta(m)); });
+  if (!hoyEs.length) return;
+  if (store) { for (const h of hoyEs) { const { id: _i, ...resto } = h; try { await store.doc(h.id).set(resto); } catch { alertaEstado("No se pudo guardar el apunte"); } } }
+  else saveLocal();
+}
+const textoVariante = (m) => m.variante || m.nota ? [m.variante ? `Variante: ${m.variante}` : "", m.nota ? `“${m.nota}”` : ""].filter(Boolean).join(" · ") : "Máquina o variante · apunte";
+function bloqueVariante(id, m, primeraVez) {
+  const lista = variantesDe(id);
+  if (m.variante && !lista.some(v => normVar(v) === normVar(m.variante))) lista.unshift(m.variante);
+  const chip = (v, nombre) => `<button type="button" data-vn-id="${id}" data-vn-pon="${esc(v)}" aria-pressed="${normVar(m.variante) === normVar(v)}">${esc(nombre)}</button>`;
+  return `<details class="vn${m.variante || m.nota ? " con-dato" : ""}" data-vn="${id}"${vnAbiertos.has(id) ? " open" : ""}>
+      <summary>${esc(textoVariante(m))}</summary>
+      <div class="vn-cuerpo">
+        <label>Máquina o variante (ej. polea con placas ligeras)<input type="text" data-vn-var="${id}" maxlength="40" value="${esc(m.variante)}" placeholder="Vacío = la de siempre" autocomplete="off"></label>
+        ${lista.length ? `<div class="tiempo-op" role="group" aria-label="Variantes que ya has usado">${chip("", "La de siempre")}${lista.map(v => chip(v, v)).join("")}</div>` : ""}
+        <label>Apunte<input type="text" data-vn-nota="${id}" maxlength="120" value="${esc(m.nota)}" placeholder="Ej. 3.ª serie con ayuda" autocomplete="off"></label>
+        <p>Cada máquina o variante se compara solo consigo misma: «Última vez», sugerencia de peso y récords.</p>
+      </div>
+    </details>${primeraVez ? `<p class="vn-aviso">Primera vez con «${esc(m.variante)}»: no se compara con tu máquina de siempre.</p>` : ""}`;
+}
+
 function renderTabs() {
   const tabs = TABS.map((d, i) => `<button class="tab" role="tab" id="tab-${i}" aria-selected="${i === current}" style="--c:${d.c}"><small>${typeof d.n === "number" ? "DÍA " + d.n : "HOY"}</small><span>${d.title}</span></button>`);
   tabs.push(`<button class="tab" role="tab" id="tab-${HIST}" aria-selected="${current === HIST}" style="--c:var(--accent)"><small>${historial.length} ANOTACIONES</small><span>Historial</span></button>`);
@@ -71,7 +120,7 @@ function renderTabs() {
 }
 
 function filaHist(h, conEjercicio) {
-  return `<li><span class="d">${fmtFecha(h.fecha)}</span><span>${conEjercicio ? `<b>${esc(NOMBRE[h.ej]?.name || h.ej)}</b> · ` : ""}${esc(h.texto)}</span><button class="x" data-del="${h.id}" aria-label="Borrar anotación">Borrar</button></li>`;
+  return `<li><span class="d">${fmtFecha(h.fecha)}</span><span>${conEjercicio ? `<b>${esc(NOMBRE[h.ej]?.name || h.ej)}</b> · ` : ""}${h.variante ? `<i class="var-h">${esc(h.variante)}</i> · ` : ""}${esc(h.texto)}${h.nota ? `<small class="nota-h">“${esc(h.nota)}”</small>` : ""}</span><button class="x" data-del="${h.id}" aria-label="Borrar anotación">Borrar</button></li>`;
 }
 
 function renderDay() {
@@ -84,9 +133,10 @@ function renderDay() {
     ${bloqueTiempo(d, plan)}
     <ol class="ex">${plan.ex.map(([id, name, alt, dose, why]) => {
       const h = deEjercicio(id);
+      const meta = metaDe(id);
       const hoyE = h.find(x => x.fecha === isoHoy() && x.porSerie && !cerrada(x));
       const hechas = hoyE?.series || [];
-      const ultimo = h.find(x => x !== hoyE);
+      const ultimo = h.find(x => x !== hoyE && normVar(x.variante) === normVar(meta.variante));   // solo cuenta la misma máquina o variante
       const total = Math.max(plan.series[id], hechas.length);
       const registradoHoy = h.some(x => x.fecha === isoHoy() && !cerrada(x));
       const sug = !hechas.length && !registradoHoy ? sugerencia(id, dose, ultimo) : null;
@@ -97,6 +147,7 @@ function renderDay() {
       <div class="dose">${total === numSeries(dose) ? dose : `${total} ×${dose.split("×")[1]}<s>${numSeries(dose)}</s>`}<small>series × reps</small></div>
       <div class="alt">${alt}</div>
       <div class="why">${why}</div>
+      ${bloqueVariante(id, meta, !!meta.variante && !ultimo)}
       ${sug ? bloqueSugerencia(sug) : ""}
       ${GRANDES.has(id) && !hechas.length ? calentamiento(id, id === primeraGrande, ultimo, sug?.sube ? sug.kg : null) : ""}
       <form class="log" data-id="${id}">
@@ -141,6 +192,19 @@ function renderDay() {
     renderDay();
   }));
   main.querySelectorAll("[data-info]").forEach(b => b.addEventListener("click", () => abrirInfo(b.dataset.info)));
+  main.querySelectorAll("details.vn").forEach(x => x.addEventListener("toggle", () => { x.open ? vnAbiertos.add(x.dataset.vn) : vnAbiertos.delete(x.dataset.vn); }));
+  main.querySelectorAll("[data-vn-var]").forEach(i => {
+    i.addEventListener("change", async () => { const id = i.dataset.vnVar; vnAbiertos.add(id); await ponerMeta(id, { variante: i.value }); renderDay(); });
+    i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); i.blur(); } });
+  });
+  main.querySelectorAll("[data-vn-pon]").forEach(b => b.addEventListener("click", async () => { vnAbiertos.add(b.dataset.vnId); await ponerMeta(b.dataset.vnId, { variante: b.dataset.vnPon }); renderDay(); }));
+  main.querySelectorAll("[data-vn-nota]").forEach(i => {
+    i.addEventListener("change", async () => {   // sin repintar: así no se pierde lo que estés escribiendo en otras series
+      await ponerMeta(i.dataset.vnNota, { nota: i.value });
+      const d = i.closest("details"); d.querySelector("summary").textContent = textoVariante(metaDe(i.dataset.vnNota)); d.classList.toggle("con-dato", !!(metaDe(i.dataset.vnNota).variante || metaDe(i.dataset.vnNota).nota));
+    });
+    i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); i.blur(); } });
+  });
   main.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", () => {
     const f = b.closest("form"), k = b.dataset.save;
     const kgI = f.querySelector(`input[data-f="kg"][data-k="${k}"]`), repsI = f.querySelector(`input[data-f="reps"][data-k="${k}"]`);
@@ -190,6 +254,7 @@ function renderDay() {
     try { localStorage.setItem("rutina-dia", current); } catch {}
     render(); window.scrollTo({ top: 0, behavior: "smooth" });
   });
+  bindCopiar(main);
   bindBorrar(main);
 }
 
@@ -206,15 +271,17 @@ function renderHist() {
   const todas = Object.keys(porFecha).sort().reverse();
   if (calDia && !porFecha[calDia]) calDia = null;
   const fechas = calDia ? [calDia] : todas;
-  main.innerHTML = `<div class="day-title"><h2>Historial</h2><p>${historial.length} anotaciones en ${todas.length} ${todas.length === 1 ? "sesión" : "sesiones"}</p></div>` + calendario() +
+  main.innerHTML = `<div class="day-title"><h2>Historial</h2><p>${historial.length} anotaciones en ${todas.length} ${todas.length === 1 ? "sesión" : "sesiones"}</p></div>
+    <div class="res-acciones"><button type="button" class="hist-toggle" data-copiar="periodo:28">Copiar resumen de las últimas 4 semanas</button></div>` + calendario() +
     (calDia ? `<p class="cal-filtro">Mostrando solo ${esc(fmtFecha(calDia, true))} · <button type="button" class="hist-toggle" data-cal-todo>Ver todo el historial</button></p>` : "") +
     fechas.map(f => {
       const items = porFecha[f].sort((a, b) => a.ts - b.ts);
       const sesTit = sesiones.filter(x => x.fecha === f).map(x => x.dia ? `Día ${x.dia} · ${x.titulo}` : x.titulo);
       const dias = sesTit.length ? sesTit.join(", ") : [...new Set(items.map(h => NOMBRE[h.ej]?.dia).filter(Boolean))].map(n => `Día ${n} · ${DAYS[n - 1].title}`).join(", ");
       const ses = sesiones.filter(x => x.fecha === f);
-      return `<section class="sesion"><h3>${fmtFecha(f, true)}<small>${esc(dias)}</small></h3>${ses.map(x => `<p class="ses-linea">✓ ${esc(x.titulo)}${x.corto ? ` (corto de ${x.corto} min)` : ""} · ${x.minutos} min · ${x.series} series · ${fmtN(x.volumen, 0)} kg movidos${x.records?.length ? ` · ${x.records.length} ${x.records.length === 1 ? "récord" : "récords"}` : ""}</p>${bloqueValoracion(x, true)}`).join("")}<ul class="hist">${items.map(h => filaHist(h, true)).join("")}</ul></section>`;
+      return `<section class="sesion"><h3>${fmtFecha(f, true)}<small>${esc(dias)}</small></h3>${ses.map(x => `<p class="ses-linea">✓ ${esc(x.titulo)}${x.corto ? ` (corto de ${x.corto} min)` : ""} · ${x.minutos} min · ${x.series} series · ${fmtN(x.volumen, 0)} kg movidos${x.records?.length ? ` · ${x.records.length} ${x.records.length === 1 ? "récord" : "récords"}` : ""}</p>${bloqueValoracion(x, true)}`).join("")}<ul class="hist">${items.map(h => filaHist(h, true)).join("")}</ul><div class="res-acciones"><button type="button" class="hist-toggle" data-copiar="dia:${f}">Copiar resumen de este día</button>${puedeCompartir() ? `<button type="button" class="hist-toggle" data-compartir="dia:${f}">Compartir…</button>` : ""}</div></section>`;
     }).join("");
+  bindCopiar(main);
   bindCalendario(main);
   bindBorrar(main);
   bindValorar(main);
@@ -285,10 +352,10 @@ function render() {
 }
 
 // ---- Temporizador de descanso ----
-const GRANDES = new Set(["press-inclinado", "press-banca", "dominadas", "remo-apoyo", "remo-polea", "sentadilla", "rumano", "prensa", "press-militar"]);
+const GRANDES = new Set(["press-inclinado", "press-banca", "dominadas", "remo-apoyo", "remo-polea", "rumano", "prensa", "press-militar"]);
 // ---- Calentamiento de los ejercicios grandes: series de aproximación ----
 // El primer ejercicio grande del día lleva 3 (2 en el entreno de 20 min); los siguientes, 2, porque el cuerpo ya está caliente.
-const PASO_KG = { "press-inclinado": 2, "press-militar": 2, "dominadas": 5, "remo-polea": 5, "prensa": 5 }; // el resto, de 2,5 en 2,5
+const PASO_KG = { "press-inclinado": 2, "press-militar": 2, "dominadas": 5, "remo-polea": 5, "prensa": 5, "curl-muneca": 2 }; // el resto, de 2,5 en 2,5
 const APROX_PRIMERO = [[0.5, "10"], [0.7, "5"], [0.85, "2–3"]], APROX_CORTO = [[0.5, "8"], [0.75, "3"]], APROX_SIGUIENTE = [[0.6, "6"], [0.8, "3"]];
 // ---- Sugerencia para hoy (doble progresión) ----
 // Si la última vez llegaste al tope de repeticiones en todas las series con el peso más alto, hoy toca subir un escalón;
@@ -328,13 +395,14 @@ function calentamiento(id, primero, ultimo, objetivo) {
 
 // ---- Entrenamiento corto: ajusta ejercicios, series y descansos al tiempo que tengas ----
 const TIEMPOS = [[20, "20 min"], [40, "40 min"], [60, "1 h"], [0, "Completo"]];
-const DESCANSOS = { 20: [90, 60], 40: [120, 75], 60: [150, 90], 0: [150, 90] }; // segundos: [grandes, aislamiento]
+const DESCANSOS = { 20: [90, 60], 40: [120, 75], 60: [180, 90], 0: [180, 90] }; // segundos: [grandes, aislamiento]; los entrenos de 1 h y completo descansan 3 min en los pesados
+const TOPE_DESCANSO = { "remo-polea": 150 }; // grande, pero con 2 series de 10–12: le basta con 2:30
 // Qué se queda primero cuando falta tiempo: un ejercicio por músculo, del más importante al menos
 const PRIORIDAD = {
   1: ["press-inclinado", "triceps-cabeza", "press-banca", "aperturas-polea", "fondos-maquina", "press-declinado"],
   2: ["dominadas", "remo-apoyo", "curl-predicador", "jalon-unilateral", "remo-polea", "curl-inclinado"],
-  3: ["sentadilla", "rumano", "curl-femoral-sentado", "extension-cuadriceps", "prensa", "gemelos"],
-  4: ["press-militar", "laterales-polea", "crunch-maquina", "pajaro", "crunch-inverso"],
+  3: ["prensa", "rumano", "curl-femoral-sentado", "extension-cuadriceps", "gemelos"],
+  4: ["press-militar", "laterales-polea", "crunch-maquina", "pajaro", "crunch-inverso", "curl-muneca"],
 };
 // Medido en tus sesiones: ~1 min por serie grande, 50 s por serie de aislamiento y 2 min para cambiar de máquina
 const T_SERIE = [60, 50], T_CAMBIO = 120;
@@ -343,7 +411,7 @@ try { const t = JSON.parse(localStorage.getItem("rutina-tiempo")); if (t?.fecha 
 function guardarTiempo() { try { localStorage.setItem("rutina-tiempo", JSON.stringify({ fecha: isoHoy(), min: tiempo, anadidos })); } catch {} }
 const fmtT = (seg) => `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")}`;
 const fmtMin = (seg) => { const m = Math.round(seg / 60); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}` : `${m} min`; };
-function descanso(ej, min = tiempo) { const [g, a] = DESCANSOS[min] || DESCANSOS[0]; return GRANDES.has(ej) ? g : a; }
+function descanso(ej, min = tiempo) { const [g, a] = DESCANSOS[min] || DESCANSOS[0]; return GRANDES.has(ej) ? Math.min(g, TOPE_DESCANSO[ej] ?? g) : a; }
 function duracion(plan, min) {
   let seg = min === 20 ? 180 : 300; // calentamiento
   plan.forEach(([id, n]) => { seg += T_CAMBIO + n * ((GRANDES.has(id) ? T_SERIE[0] : T_SERIE[1]) + descanso(id, min)); });
@@ -439,7 +507,7 @@ function bloqueTiempo(d, plan) {
   const series = Object.values(plan.series).reduce((x, y) => x + y, 0);
   return `<div class="tiempo">
     <div class="tiempo-op" role="group" aria-label="Tiempo que tienes hoy"><span>¿Cuánto tiempo tienes hoy?</span>${TIEMPOS.map(([m, t]) => `<button type="button" data-tiempo="${m}" aria-pressed="${tiempo === m}">${t}</button>`).join("")}</div>
-    <p><b>≈ ${fmtMin(plan.seg)}</b> con el calentamiento · ${plan.ex.length} ejercicios · ${series} series · descansos de ${fmtT(g)} en los grandes y ${fmtT(a)} en el resto${tiempo === 20 ? " · calienta solo con 2 series ligeras del primer ejercicio" : ""}</p>
+    <p><b>≈ ${fmtMin(plan.seg)}</b> con el calentamiento · ${plan.ex.length} ejercicios · ${series} series · descansos de ${fmtT(g)} en los grandes${g > TOPE_DESCANSO["remo-polea"] && plan.ex.some(e => e[0] === "remo-polea") ? ` (${fmtT(TOPE_DESCANSO["remo-polea"])} en el remo en polea)` : ""} y ${fmtT(a)} en el resto${tiempo === 20 ? " · calienta solo con 2 series ligeras del primer ejercicio" : ""}</p>
     ${plan.fuera.length ? `<p>Hoy fuera (tócalo para añadirlo):</p><div class="tiempo-op">${plan.fuera.map(e => `<button type="button" data-anadir="${e[0]}">+ ${esc(e[1])}</button>`).join("")}</div>` : ""}
   </div>`;
 }
@@ -491,6 +559,7 @@ const TECNICA = {
   "laterales-polea": { musculo: "Hombro lateral", pasos: ["Polea baja. Ponte de lado a la máquina y agarra el estribo con la mano más alejada; el cable pasa por delante o por detrás del cuerpo.", "Codo ligeramente doblado.", "Sube el brazo hacia el lado hasta la altura del hombro, guiando con el codo.", "Baja despacio hasta que la mano cruce delante de la cadera."], errores: ["Encoger el hombro hacia la oreja.", "Balancear el cuerpo para subir."] },
   "pajaro": { musculo: "Hombro posterior y parte alta de la espalda", pasos: ["Siéntate de cara al respaldo, con el pecho apoyado. Ajusta las asas a la altura de los hombros.", "Agarra con los brazos casi rectos y las palmas hacia abajo o enfrentadas.", "Abre los brazos hacia atrás hasta la línea de los hombros.", "Vuelve despacio sin que las placas choquen."], errores: ["Juntar las escápulas: así trabaja la espalda en vez del hombro posterior.", "Doblar los codos para tirar."] },
   "crunch-maquina": { musculo: "Abdominales", pasos: ["Siéntate con la espalda en el respaldo y los pies bien apoyados. Ajusta el asiento para que el eje de giro quede a la altura del ombligo.", "Agarra las asas o cruza los brazos sobre el pecho, según la máquina.", "Enrolla el tronco hacia delante acercando las costillas a la pelvis, con el abdomen y no con los brazos.", "Aguanta 1 segundo abajo y vuelve despacio sin soltar el peso de golpe."], errores: ["Tirar con los brazos o las piernas en vez de con el abdomen.", "Soltar el peso al subir en vez de controlarlo.", "Poner tanto peso que solo haces medio recorrido."] },
+  "curl-muneca": { musculo: "Antebrazo (flexores de la muñeca) y agarre", pasos: ["Siéntate en un banco con el antebrazo apoyado entero sobre el muslo o el banco, y las muñecas fuera del borde, con las palmas hacia arriba.", "Con una mancuerna o una barra Z ligera, deja que la mano baje hasta abrir los dedos casi del todo.", "Cierra los dedos y sube la mano doblando solo la muñeca, hasta lo más alto que puedas.", "Baja despacio. Usa poco peso: aquí manda el recorrido completo."], errores: ["Levantar el antebrazo del apoyo para ayudarte.", "Usar tanto peso que solo mueves un poco la muñeca.", "Bajar de golpe: la parte baja, con el antebrazo estirado, es la que más trabaja."] },
   "crunch-inverso": { musculo: "Abdominales, sobre todo la parte baja", pasos: ["Túmbate boca arriba con la espalda baja pegada al suelo, las rodillas dobladas a 90° y las piernas en el aire. Brazos a los lados o agarrando algo detrás de la cabeza.", "Aprieta el abdomen y enrolla la pelvis hacia las costillas, levantando la cadera unos centímetros del suelo.", "Aguanta 1 segundo arriba.", "Baja despacio hasta que los glúteos toquen el suelo, sin dejar caer las piernas."], errores: ["Balancear las piernas con impulso.", "Subir solo las rodillas sin levantar la pelvis: no trabaja el abdomen.", "Bajar de golpe y arquear la espalda baja."] },
 };
 const videoUrl = (name) => "https://www.youtube.com/results?search_query=" + encodeURIComponent("cómo hacer " + name + " técnica");
@@ -545,6 +614,10 @@ function tarjetaResumen(x) {
     ${x.faltan?.length ? `<p class="res-rec">Te quedaron por hacer: ${x.faltan.map(esc).join(", ")}.</p>` : ""}
     ${bloqueValoracion(x, false)}
     <div class="res-acciones">
+      <button type="button" class="fin-btn" data-copiar="ses:${esc(x.id)}">Copiar resumen</button>
+      ${puedeCompartir() ? `<button type="button" class="hist-toggle" data-compartir="ses:${esc(x.id)}">Compartir…</button>` : ""}
+    </div>
+    <div class="res-acciones">
       <button type="button" class="fin-btn" id="fin-siguiente">Siguiente entrenamiento: Día ${DAYS[siguienteIndice(x.dia)].n} · ${esc(DAYS[siguienteIndice(x.dia)].title)} →</button>
       <button type="button" class="hist-toggle" id="fin-reabrir">Reabrir entrenamiento</button>
     </div>
@@ -557,8 +630,8 @@ async function finalizar(d) {
   const volumen = hoy.reduce((v, h) => v + (h.series || []).reduce((a, x) => a + (num(x.kg) || 0) * (Number(x.reps) || 0), 0), 0);
   const records = hoy.filter(h => Array.isArray(h.series)).map(h => {
     const hoyMax = Math.max(...h.series.map(e1rm));
-    const antes = Math.max(0, ...historial.filter(o => o.ej === h.ej && o.fecha < isoHoy() && Array.isArray(o.series)).flatMap(o => o.series.map(e1rm)));
-    return hoyMax > antes ? { nombre: NOMBRE[h.ej]?.name || h.ej, e1rm: Math.round(hoyMax * 10) / 10, antes: antes ? Math.round(antes * 10) / 10 : 0 } : null;
+    const antes = Math.max(0, ...historial.filter(o => o.ej === h.ej && normVar(o.variante) === normVar(h.variante) && o.fecha < isoHoy() && Array.isArray(o.series)).flatMap(o => o.series.map(e1rm)));   // cada máquina o variante, contra sí misma
+    return hoyMax > antes ? { nombre: (NOMBRE[h.ej]?.name || h.ej) + (h.variante ? ` · ${h.variante}` : ""), e1rm: Math.round(hoyMax * 10) / 10, antes: antes ? Math.round(antes * 10) / 10 : 0 } : null;
   }).filter(Boolean);
   const hechos = new Set(hoy.map(h => h.ej));
   const ses = {
@@ -586,6 +659,111 @@ function abrirSiguiente() {
   const ultima = sesiones.slice().sort((a, b) => (b.fin || 0) - (a.fin || 0))[0];
   current = siguienteIndice(ultima.dia);
 }
+// ---- Copiar resumen: un texto claro para pegar en un chat con Claude y revisar el progreso ----
+const OBJETIVOS = { ganar: "ganar músculo", mantener: "mantener", definir: "perder grasa" };
+const fechaLarga = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const puedeCompartir = () => { try { return !!navigator.share && matchMedia("(pointer: coarse)").matches; } catch { return false; } };
+const lineaSeries = (h) => Array.isArray(h.series) && h.series.length ? resumen(h.series) : String(h.texto ?? "");
+const e1rmDe = (h) => Array.isArray(h.series) ? Math.max(0, ...h.series.map(e1rm)) : 0;
+const pautaDe = (ej) => ejercicioPorId(ej)?.[3] || "";
+const introResumen = () => `Mi rutina: 4 días de hipertrofia con doble progresión (cuando llego al tope de repeticiones de la pauta en todas las series, subo peso). Objetivo: ${OBJETIVOS[perfil.objetivo] || OBJETIVOS.ganar}. Cada máquina o variante se compara solo consigo misma.`;
+// Lo mismo de la última vez, pero solo con la misma máquina o variante
+function anteriorDe(h) {
+  return historial.filter(o => o.ej === h.ej && o.id !== h.id && normVar(o.variante) === normVar(h.variante) && o.fecha < h.fecha).sort((a, b) => b.ts - a.ts)[0];
+}
+function bloqueEjercicio(h, i) {
+  const ant = anteriorDe(h), e = e1rmDe(h), pauta = pautaDe(h.ej);
+  return [
+    `${i + 1}. ${NOMBRE[h.ej]?.name || h.ej}${pauta ? ` (pauta ${pauta})` : ""}`,
+    h.variante ? `   Máquina o variante: ${h.variante}` : "",
+    `   Series: ${lineaSeries(h)}${e ? ` · 1RM estimado ≈ ${fmtN(e, 0)} kg` : ""}`,
+    ant ? `   Última vez${h.variante ? " con esta variante" : ""} (${fmtFecha(ant.fecha)}): ${lineaSeries(ant)}`
+      : h.variante ? "   Primera vez con esta variante: no se puede comparar con la máquina de siempre" : "   Primera vez que lo apunto",
+    h.nota ? `   Apunte: ${h.nota}` : "",
+  ].filter(Boolean).join("\n");
+}
+function entradasDeSesion(x) {
+  const dia = historial.filter(h => h.fecha === x.fecha);
+  return (x.inicio && x.fin ? dia.filter(h => h.ts >= x.inicio && h.ts <= x.fin) : dia).sort((a, b) => a.ts - b.ts);
+}
+function textoSesion(x) {
+  const ents = entradasDeSesion(x);
+  const nSeries = x.series ?? ents.reduce((n, h) => n + (h.series?.length || 1), 0);
+  const cab = [x.dia ? `Día ${x.dia} · ${x.titulo}` : x.titulo, x.minutos ? `${x.minutos} min` : "", `${x.ejercicios ?? ents.length} ejercicios`, `${nSeries} series`, x.volumen ? `${fmtN(x.volumen, 0)} kg movidos` : "", x.corto ? `entreno corto de ${x.corto} min` : ""].filter(Boolean).join(" · ");
+  return [
+    `RESUMEN DE MI ENTRENAMIENTO · ${fechaLarga(x.fecha)}`, cab, "", introResumen(), "",
+    ents.map(bloqueEjercicio).join("\n\n"),
+    x.records?.length ? `\nRécords: ${x.records.map(r => `${r.nombre} (${fmtN(r.e1rm, 0)} kg estimados${r.antes ? `, antes ${fmtN(r.antes, 0)}` : ""})`).join(" · ")}` : null,
+    x.faltan?.length ? `\nNo hice: ${x.faltan.join(", ")}` : null,
+    "\nCon esto, ¿cómo voy? Dime qué ejercicios progresan o se estancan y qué peso y repeticiones probar la próxima vez.",
+  ].filter(l => l != null).join("\n");
+}
+function textoDia(f) {
+  const ses = sesiones.filter(x => x.fecha === f).sort((a, b) => (a.inicio || 0) - (b.inicio || 0));
+  return (ses.length ? ses : [{ fecha: f, titulo: "Entrenamiento sin cerrar" }]).map(textoSesion).join("\n\n----------\n\n");
+}
+function textoPeriodo(dias) {
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const ini = new Date(); ini.setDate(ini.getDate() - (dias - 1));
+  const desde = iso(ini), hasta = isoHoy();
+  const ents = historial.filter(h => h.fecha >= desde && h.fecha <= hasta).sort((a, b) => a.ts - b.ts);
+  if (!ents.length) return "";
+  const grupos = new Map();
+  ents.forEach(h => { const k = h.ej + "|" + normVar(h.variante); (grupos.get(k) || grupos.set(k, { ej: h.ej, variante: h.variante || "", lista: [] }).get(k)).lista.push(h); });
+  const orden = DAYS.flatMap(d => d.ex.map(e => e[0]));
+  const rango = (id) => orden.indexOf(id) < 0 ? 99 : orden.indexOf(id);
+  const ejercicios = [...grupos.values()].sort((a, b) => rango(a.ej) - rango(b.ej) || !!a.variante - !!b.variante).map(g => {
+    const fuerza = g.lista.map(e1rmDe).filter(v => v > 0), pauta = pautaDe(g.ej);
+    return [`${NOMBRE[g.ej]?.name || g.ej}${g.variante ? ` — ${g.variante}` : ""}${pauta ? ` (pauta ${pauta})` : ""}`,
+      ...g.lista.map(h => `   ${fmtFecha(h.fecha)}: ${lineaSeries(h)}${h.nota ? ` · apunte: ${h.nota}` : ""}`),
+      fuerza.length > 1 ? `   1RM estimado: ${fmtN(fuerza[0], 0)} → ${fmtN(fuerza[fuerza.length - 1], 0)} kg` : ""].filter(Boolean).join("\n");
+  });
+  const ses = sesiones.filter(x => x.fecha >= desde && x.fecha <= hasta).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const med = medidas.filter(m => m.fecha >= desde && m.fecha <= hasta).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const medida = (k, nombre, u) => { const v = med.map(m => num(m[k])).filter(x => x != null); return v.length ? `${nombre} ${v.length > 1 ? `${fmtN(v[0])} → ${fmtN(v[v.length - 1])}` : fmtN(v[0])} ${u}` : ""; };
+  const medidasTxt = [medida("peso", "peso", "kg"), medida("cintura", "cintura", "cm"), medida("brazo", "brazo", "cm")].filter(Boolean).join(" · ");
+  return [
+    `RESUMEN DE MIS ÚLTIMAS ${Math.round(dias / 7)} SEMANAS · del ${fmtFecha(desde)} al ${fmtFecha(hasta)}`,
+    `${new Set(ents.map(h => h.fecha)).size} días con anotaciones, ${ses.length} ${ses.length === 1 ? "entrenamiento terminado" : "entrenamientos terminados"}`, "", introResumen(),
+    ses.length ? "\nEntrenamientos:\n" + ses.map(x => `- ${fmtFecha(x.fecha)} · ${x.dia ? `Día ${x.dia} · ` : ""}${x.titulo} · ${x.minutos} min · ${x.series} series · ${fmtN(x.volumen, 0)} kg movidos${x.corto ? ` · corto de ${x.corto} min` : ""}`).join("\n") : null,
+    medidasTxt ? `\nMedidas: ${medidasTxt}` : null,
+    "\nEjercicios (de más antiguo a más reciente):\n\n" + ejercicios.join("\n\n"),
+    "\nCon esto, ¿qué tendencias ves? Dime qué ejercicios progresan o se estancan y qué cambiarías en las próximas semanas.",
+  ].filter(l => l != null).join("\n");
+}
+function textoDeSpec(spec) {
+  const i = String(spec).indexOf(":"), tipo = spec.slice(0, i), arg = spec.slice(i + 1);
+  if (tipo === "ses") { const x = sesiones.find(s => s.id === arg); return x ? textoSesion(x) : ""; }
+  if (tipo === "dia") return textoDia(arg);
+  if (tipo === "periodo") return textoPeriodo(Number(arg) || 28);
+  return "";
+}
+async function copiarTexto(texto) {
+  try { await navigator.clipboard.writeText(texto); return true; } catch {}
+  try {   // respaldo para navegadores que no dejan usar el portapapeles directamente
+    const t = document.createElement("textarea");
+    t.value = texto; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(t); t.select(); t.setSelectionRange(0, texto.length);
+    const ok = document.execCommand("copy"); t.remove(); return ok;
+  } catch { return false; }
+}
+function bindCopiar(root) {
+  root.querySelectorAll("[data-copiar]").forEach(b => b.addEventListener("click", async () => {
+    const texto = textoDeSpec(b.dataset.copiar), etq = b.dataset.etq || (b.dataset.etq = b.textContent);
+    if (!texto) { b.textContent = "No hay nada que copiar"; setTimeout(() => { b.textContent = etq; }, 2500); return; }
+    if (await copiarTexto(texto)) { b.textContent = "✓ Copiado: pégalo en tu chat con Claude"; setTimeout(() => { b.textContent = etq; }, 4000); return; }
+    // El navegador no deja copiar solo: se enseña el texto ya seleccionado para copiarlo a mano
+    let area = b.parentElement.nextElementSibling;
+    if (!area?.classList.contains("res-manual")) { area = document.createElement("div"); area.className = "res-manual"; b.parentElement.after(area); }
+    area.innerHTML = `<p>No he podido copiarlo solo. Mantén pulsado el texto, elige «Seleccionar todo» y luego «Copiar».</p><textarea class="res-texto" readonly rows="10" aria-label="Resumen para copiar"></textarea>`;
+    const ta = area.querySelector("textarea"); ta.value = texto; ta.focus(); ta.select();
+  }));
+  root.querySelectorAll("[data-compartir]").forEach(b => b.addEventListener("click", async () => {
+    const texto = textoDeSpec(b.dataset.compartir);
+    if (!texto) return;
+    try { await navigator.share({ title: "Resumen de mi entrenamiento", text: texto }); } catch {}
+  }));
+}
 async function reabrir(d) {
   const id = claveSesion(d);
   if (storeSes) { try { await storeSes.doc(id).delete(); } catch {} }
@@ -611,7 +789,7 @@ $("t-stop").addEventListener("click", pararTimer);
 // ---- Perfil: datos, cálculos, medidas y fuerza ----
 const METRICAS = [["peso", "Peso", "kg"], ["cintura", "Cintura", "cm"], ["brazo", "Brazo", "cm"], ["cuello", "Cuello", "cm"], ["pecho", "Pecho", "cm"], ["muslo", "Muslo", "cm"]];
 const PRINCIPALES = ["peso", "cintura", "brazo"];
-const LEVANTAMIENTOS = [["press-banca", "Press de banca"], ["press-inclinado", "Press inclinado"], ["sentadilla", "Sentadilla"], ["rumano", "Peso muerto rumano"], ["press-militar", "Press militar"], ["remo-apoyo", "Remo en T"]];
+const LEVANTAMIENTOS = [["press-banca", "Press de banca"], ["press-inclinado", "Press inclinado"], ["prensa", "Prensa"], ["sentadilla", "Sentadilla"], ["rumano", "Peso muerto rumano"], ["press-militar", "Press militar"], ["remo-apoyo", "Remo en T"]];
 const num = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const fmtN = (n, d = 1) => n == null || !Number.isFinite(n) ? "—" : n.toLocaleString("es-ES", { maximumFractionDigits: d });
 const fmtD = (n, u) => n == null || !Number.isFinite(n) ? "" : `${n > 0 ? "+" : n < 0 ? "−" : "±"}${fmtN(Math.abs(n))} ${u}`;
@@ -639,14 +817,20 @@ function lectura(first, last) {
   return "Peso estable. Para ganar músculo conviene subir poco a poco, con la cintura estable.";
 }
 function records() {
-  return LEVANTAMIENTOS.map(([id, nombre]) => {
-    const sesiones = historial.filter(h => h.ej === id && Array.isArray(h.series)).sort((a, b) => a.ts - b.ts)
-      .map(h => ({ fecha: h.fecha, e1rm: Math.max(...h.series.map(x => { const kg = num(x.kg), r = Number(x.reps); return kg && r ? kg * (1 + r / 30) : 0; })) }))
-      .filter(x => x.e1rm > 0);
-    if (!sesiones.length) return null;
-    const mejor = sesiones.reduce((a, b) => b.e1rm > a.e1rm ? b : a);
-    return { nombre, mejor, primero: sesiones[0], vals: sesiones.map(x => x.e1rm) };
-  }).filter(Boolean);
+  // Una ficha por ejercicio y por máquina o variante: el 32 kg de una polea ligera no se mezcla con los de la habitual
+  return LEVANTAMIENTOS.flatMap(([id, nombre]) => {
+    const grupos = new Map();
+    historial.filter(h => h.ej === id && Array.isArray(h.series)).sort((a, b) => a.ts - b.ts).forEach(h => {
+      const e = Math.max(0, ...h.series.map(e1rm)), k = normVar(h.variante);
+      if (e <= 0) return;
+      const g = grupos.get(k) || { variante: (h.variante || "").trim(), sesiones: [] };
+      g.sesiones.push({ fecha: h.fecha, e1rm: e }); grupos.set(k, g);
+    });
+    return [...grupos.values()].sort((a, b) => !!a.variante - !!b.variante).map(g => {
+      const mejor = g.sesiones.reduce((a, b) => b.e1rm > a.e1rm ? b : a);
+      return { nombre: g.variante ? `${nombre} · ${g.variante}` : nombre, mejor, primero: g.sesiones[0], vals: g.sesiones.map(x => x.e1rm) };
+    });
+  });
 }
 function renderMed() {
   const main = $("day");
@@ -737,8 +921,8 @@ function renderMed() {
     <section class="bloque">
       <h3>Fuerza</h3>
       <p class="nota">Tu máximo estimado a una repetición en los ejercicios principales, calculado con lo que apuntas serie por serie. Si sube mes a mes, estás ganando músculo.</p>
-      ${recs.length ? `<div class="tiles">${recs.map(r => `<div class="tile"><span class="k">${r.nombre}</span><span class="v">${fmtN(r.mejor.e1rm, 0)} <small>kg</small></span><span class="dlt">${r.vals.length > 1 ? fmtD(r.mejor.e1rm - r.primero.e1rm, "kg") + " desde el " + fmtFecha(r.primero.fecha) : "Mejor marca el " + fmtFecha(r.mejor.fecha)}</span>${spark(r.vals)}</div>`).join("")}</div>`
-        : `<p class="empty">Aparecerá cuando apuntes en modo "Serie por serie" el press de banca, la sentadilla, el rumano, el press militar o el remo.</p>`}
+      ${recs.length ? `<div class="tiles">${recs.map(r => `<div class="tile"><span class="k">${esc(r.nombre)}</span><span class="v">${fmtN(r.mejor.e1rm, 0)} <small>kg</small></span><span class="dlt">${r.vals.length > 1 ? fmtD(r.mejor.e1rm - r.primero.e1rm, "kg") + " desde el " + fmtFecha(r.primero.fecha) : "Mejor marca el " + fmtFecha(r.mejor.fecha)}</span>${spark(r.vals)}</div>`).join("")}</div>`
+        : `<p class="empty">Aparecerá cuando apuntes en modo "Serie por serie" el press de banca, la prensa, el rumano, el press militar o el remo.</p>`}
     </section>
 
     <section class="bloque">
@@ -818,7 +1002,7 @@ function resumen(series) {
 function entradaHoy(ej) { return historial.find(h => h.ej === ej && h.fecha === isoHoy() && h.porSerie && !cerrada(h)); }
 async function escribirHoy(ej, series) {
   const id = entradaHoy(ej)?.id || `${isoHoy()}_${ej}_${Date.now().toString(36)}`;
-  const entry = { ej, texto: resumen(series), series, fecha: isoHoy(), ts: entradaHoy(ej)?.ts || Date.now(), porSerie: true };
+  const entry = { ej, texto: resumen(series), series, fecha: isoHoy(), ts: entradaHoy(ej)?.ts || Date.now(), porSerie: true, ...camposMeta(metaDe(ej)) };
   document.activeElement?.blur?.();
   if (store) {
     try { series.length ? await store.doc(id).set(entry) : await store.doc(id).delete(); } catch { alertaEstado("No se pudo guardar la serie"); }
@@ -838,7 +1022,7 @@ function deshacerSerie(ej) {
   return escribirHoy(ej, series);
 }
 async function anotar(ej, texto, series) {
-  const entry = { ej, texto, fecha: isoHoy(), ts: Date.now() };
+  const entry = { ej, texto, fecha: isoHoy(), ts: Date.now(), ...camposMeta(metaDe(ej)) };
   if (series) entry.series = series;
   if (store) {
     try { await store.add(entry); } catch { alertaEstado("No se pudo guardar la anotación"); }

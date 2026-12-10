@@ -13,6 +13,18 @@ funciona sin internet. Al abrirla aparecen dos opciones:
   dominadas, remo en polea y prensa) con un botón «Usar»; si no, mismo peso y una repetición más.
   El **Historial** lleva un calendario con los días entrenados (relleno = entrenamiento terminado, claro = anotado sin
   terminar, color según el día de la rutina). Solo mira al pasado: no hay planes a futuro. Tocar un día muestra solo ese día.
+  **Descansos:** en los entrenos de «1 h» y «Completo», 3 minutos en los ejercicios pesados (press, dominadas, remo en T,
+  prensa, rumano; el remo en polea se queda en 2:30) y 1:30 en el aislamiento. Los entrenos de 20 y 40 min descansan menos.
+  **Rutina:** el Día 3 empieza con la prensa (4 × 8–12) en lugar de la sentadilla, y el Día 4 termina con curl de muñeca
+  (2 × 12–15) para el antebrazo. Las anotaciones antiguas de sentadilla siguen saliendo en el Historial.
+  **Máquina o variante y apunte:** cada ejercicio tiene un bloque plegable donde puedes escribir la máquina o variante
+  (vacío = la de siempre) y un apunte corto. Se guardan dentro de la anotación del día (campos opcionales `variante` y
+  `nota`; las anotaciones antiguas no los tienen y cuentan como «la de siempre»). La «Última vez», la sugerencia de peso,
+  el calentamiento, los récords y la ficha de Fuerza comparan **solo con la misma variante**.
+  **Copiar resumen:** al terminar el entrenamiento (y en cada día del Historial) hay un botón que copia al portapapeles un
+  texto con la fecha, los ejercicios, series, variante, apuntes, la última vez y los récords, para pegarlo en un chat con
+  Claude. El Historial también copia el resumen de las últimas 4 semanas. En el móvil sale además «Compartir…».
+  Si el navegador no deja copiar, se muestra el texto ya seleccionado para copiarlo a mano.
 - **Estiramientos** (`estira.html`): sesiones guiadas por zonas del cuerpo con tiempos y dibujos. La mayoría de posturas son
   sobre esterilla (a cuatro apoyos, tumbado, sentado en el suelo) y de yoga, de 30 a 50 segundos cada una según la duración.
   Nunca repite una postura dentro de una sesión. Opcional y apagada de serie: una **voz** que dice el nombre de cada
