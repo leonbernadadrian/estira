@@ -34,6 +34,13 @@ funciona sin internet. Al abrirla aparecen dos opciones:
 
 ## Tus datos
 Todo se guarda en el propio dispositivo (no hay servidor ni cuenta). El móvil y el ordenador son independientes.
+**Ojo:** si quitas la app de la pantalla de inicio y la vuelves a añadir, la nueva empieza vacía (iOS guarda los datos de
+cada instalación por separado). No hace falta reinstalarla para actualizar: se actualiza sola al abrirla con internet.
+Por si acaso, en **Gimnasio → Perfil → Código de historial** puedes **generar un código** (un texto largo con todo tu
+historial, entrenamientos, medidas y perfil: formato `CUERPO1.` + copia comprimida), copiarlo y guardarlo en Notas; en la
+app nueva se pega en el mismo apartado y «Restaurar historial» lo une a lo que haya, sin borrar ni duplicar nada. Cada vez
+que se genera sale uno nuevo, y la app recuerda cuándo fue el último y cuántas anotaciones has añadido desde entonces.
+El código no está cifrado: guárdalo donde guardarías tus notas privadas.
 En **Gimnasio → Perfil → Copia de seguridad** puedes descargar tus datos a un archivo e importarlos en otro dispositivo.
 Hazlo de vez en cuando: si se borran los datos del navegador, se pierden.
 

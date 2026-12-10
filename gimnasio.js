@@ -926,6 +926,18 @@ function renderMed() {
     </section>
 
     <section class="bloque">
+      <h3>Código de historial</h3>
+      <p class="nota">Si vuelves a añadir la app a la pantalla de inicio o cambias de móvil, el historial <b>no viaja solo</b>: la app nueva empieza vacía. Genera un código, guárdalo (en Notas o mándatelo por WhatsApp) y pégalo en la app nueva para recuperarlo todo. Cada vez que lo generas sale uno nuevo, con todo lo que llevas hasta hoy. Es un texto largo (unos 10 000 caracteres): se copia y se pega, no se escribe a mano.</p>
+      <p class="nota" id="cod-ultimo">${textoUltimoCodigo()}</p>
+      <div class="res-acciones"><button type="button" class="fin-btn" id="cod-generar">Generar código nuevo</button></div>
+      <div id="cod-salida"></div>
+      <p class="nota"><b>Recuperar el historial.</b> Pega aquí el código y pulsa Restaurar: se une a lo que ya haya, sin borrar ni duplicar nada.</p>
+      <textarea class="res-texto" id="cod-pegar" rows="4" placeholder="CUERPO1.…" aria-label="Pega aquí tu código de historial" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <div class="res-acciones"><button type="button" class="fin-btn" id="cod-restaurar">Restaurar historial</button><button type="button" class="hist-toggle" id="cod-pegar-btn">Pegar del portapapeles</button></div>
+      <p class="nota" id="cod-estado" aria-live="polite"></p>
+    </section>
+
+    <section class="bloque">
       <h3>Copia de seguridad</h3>
       <p class="nota">Guarda todos tus datos (historial, entrenos, medidas y perfil) en un archivo. Con él puedes recuperarlos si cambias de móvil o pasarlos a otra versión de la app.</p>
       <div class="res-acciones">
@@ -948,6 +960,7 @@ function renderMed() {
       <p class="nota">Cada 2–3 semanas: de frente, de lado y de espaldas, relajado y contraído, por la mañana y con la misma luz. Guárdalas en un álbum del móvil. Si sube el peso y no ves cambio en las fotos ni en el brazo, revisa la comida.</p>
     </section>`;
   $("exportar").addEventListener("click", exportarDatos);
+  bindCodigoHistorial();
   $("importar").addEventListener("change", e => { const f = e.target.files?.[0]; if (f) importarDatos(f); e.target.value = ""; });
   $("cargar-historial").addEventListener("click", cargarHistorialCifrado);
   $("codigo").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); cargarHistorialCifrado(); } });
@@ -1067,7 +1080,7 @@ function aplicarPaquete(d, estado, pisarPerfil) {
   historial = fusion(historial, d.historial); sesiones = fusion(sesiones, d.sesiones); medidas = fusion(medidas, d.medidas);
   if (d.perfil && (pisarPerfil || !Object.keys(perfil).length)) perfil = d.perfil;   // un perfil ya escrito aquí no se pisa al cargar el historial
   guardarTodoLocal(); render();
-  estado(`Datos cargados: ${historial.length} anotaciones y ${sesiones.length} entrenamientos`);
+  estado(`Datos cargados: ${historial.length} ${historial.length === 1 ? "anotación" : "anotaciones"} y ${sesiones.length} ${sesiones.length === 1 ? "entrenamiento" : "entrenamientos"}`);
 }
 async function importarDatos(file) {
   const estado = (t) => { const el = $("copia-estado"); if (el) el.textContent = t; };
@@ -1075,6 +1088,65 @@ async function importarDatos(file) {
   try { d = JSON.parse(await file.text()); } catch { return estado("Ese archivo no es una copia de la rutina"); }
   if (!["rutina", "rutina-adrian"].includes(d?.app)) return estado("Ese archivo no es una copia de la rutina");
   aplicarPaquete(d, estado, true);
+}
+
+// ---- Código de historial: todo el historial en un texto que se copia y se pega en la app nueva ----
+// Al volver a añadir la app a la pantalla de inicio (o cambiar de móvil) los datos del dispositivo no viajan. Con este código sí.
+// Formato: "CUERPO1." + copia de seguridad comprimida (gzip) en base64 seguro para URL. "CUERPO0." es lo mismo sin comprimir (navegadores antiguos).
+const aBase64Url = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x4000) s += String.fromCharCode(...u8.subarray(i, i + 0x4000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const deBase64Url = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - t.length % 4) % 4)), c => c.charCodeAt(0));
+const pasarPor = async (u8, flujo) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(flujo)).arrayBuffer());
+async function generarCodigoHistorial() {
+  const bytes = new TextEncoder().encode(JSON.stringify(paqueteDatos()));
+  return typeof CompressionStream === "function" ? "CUERPO1." + aBase64Url(await pasarPor(bytes, new CompressionStream("gzip"))) : "CUERPO0." + aBase64Url(bytes);
+}
+async function leerCodigoHistorial(texto) {
+  const m = /^CUERPO([01])\.([A-Za-z0-9_-]+)$/.exec(String(texto).replace(/\s+/g, ""));
+  if (!m) throw new Error("formato");
+  let bytes = deBase64Url(m[2]);
+  if (m[1] === "1") { if (typeof DecompressionStream !== "function") throw new Error("sin-descompresion"); bytes = await pasarPor(bytes, new DecompressionStream("gzip")); }
+  const d = JSON.parse(new TextDecoder().decode(bytes));
+  if (!["rutina", "rutina-adrian"].includes(d?.app)) throw new Error("formato");
+  return d;
+}
+function textoUltimoCodigo() {
+  let m = null; try { m = JSON.parse(localStorage.getItem("rutina-codigo-meta")); } catch {}
+  if (!m?.ts) return "Todavía no has generado ningún código en este dispositivo.";
+  const f = new Date(m.ts), iso = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`, nuevas = historial.length - (m.anotaciones || 0);
+  return `Último código guardado: ${fmtFecha(iso)} (${haceDias(iso)}), con ${m.anotaciones} anotaciones. ${nuevas > 0 ? `Desde entonces has añadido ${nuevas}: genera uno nuevo cuando vayas a reinstalar.` : "Tu historial no ha cambiado desde entonces."}`;
+}
+function marcarCodigoGuardado() {
+  try { localStorage.setItem("rutina-codigo-meta", JSON.stringify({ ts: Date.now(), anotaciones: historial.length, sesiones: sesiones.length })); } catch {}
+  const el = $("cod-ultimo"); if (el) el.textContent = textoUltimoCodigo();
+}
+function bindCodigoHistorial() {
+  const estado = (t) => { const el = $("cod-estado"); if (el) el.textContent = t; };
+  $("cod-generar").addEventListener("click", async () => {
+    let codigo;
+    try { codigo = await generarCodigoHistorial(); } catch { return estado("No se pudo generar el código en este navegador"); }
+    estado("");
+    $("cod-salida").innerHTML = `<p class="nota"><b>Código de hoy, ${esc(fmtFecha(isoHoy()))}</b> · ${historial.length} ${historial.length === 1 ? "anotación" : "anotaciones"} y ${sesiones.length} ${sesiones.length === 1 ? "entrenamiento" : "entrenamientos"} · ${codigo.length.toLocaleString("es-ES")} caracteres. Cópialo y guárdalo antes de reinstalar nada.</p>
+      <textarea class="res-texto" id="cod-texto" readonly rows="5" aria-label="Tu código de historial"></textarea>
+      <div class="res-acciones"><button type="button" class="fin-btn" id="cod-copiar">Copiar código</button>${puedeCompartir() ? `<button type="button" class="hist-toggle" id="cod-compartir">Compartir…</button>` : ""}</div>`;
+    const ta = $("cod-texto"); ta.value = codigo;
+    $("cod-copiar").addEventListener("click", async e => {
+      const b = e.currentTarget;
+      if (await copiarTexto(codigo)) { marcarCodigoGuardado(); b.textContent = "✓ Copiado: pégalo en Notas o mándatelo"; return; }
+      ta.focus(); ta.select(); estado("No he podido copiarlo solo. Mantén pulsado el texto, elige «Seleccionar todo» y luego «Copiar».");
+    });
+    $("cod-compartir")?.addEventListener("click", async () => { try { await navigator.share({ title: "Código de historial", text: codigo }); marcarCodigoGuardado(); } catch {} });
+  });
+  $("cod-pegar-btn").addEventListener("click", async () => {
+    try { $("cod-pegar").value = await navigator.clipboard.readText(); estado("Pegado. Pulsa «Restaurar historial»."); }
+    catch { $("cod-pegar").focus(); estado("Mantén pulsado dentro del cuadro y elige «Pegar»."); }
+  });
+  $("cod-restaurar").addEventListener("click", async () => {
+    if (!$("cod-pegar").value.trim()) return estado("Pega primero el código");
+    let d;
+    try { d = await leerCodigoHistorial($("cod-pegar").value); }
+    catch (err) { return estado(err?.message === "sin-descompresion" ? "Este navegador no puede abrir ese código. Actualiza iOS o prueba en otro." : "Ese código no vale: está incompleto o le falta algún trozo. Cópialo otra vez entero, desde «CUERPO»."); }
+    aplicarPaquete(d, estado, true);
+  });
 }
 
 // Historial que viaja dentro de la app (datos.enc), cifrado con AES-256: sin el código no se puede leer.
