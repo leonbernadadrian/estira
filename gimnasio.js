@@ -233,8 +233,9 @@ function renderDay() {
     if (libre) {
       const texto = libre.value.trim();
       if (!texto) { libre.focus(); return; }
-      iniciarDescanso(f.dataset.id, null);
-      return anotar(f.dataset.id, texto, null);
+      const p = anotar(f.dataset.id, texto, null);
+      if (todoHechoHoy(d)) pararTimer(); else iniciarDescanso(f.dataset.id, null);   // tras la última serie que tocaba no hay descanso: toca cerrar
+      return p;
     }
     f.querySelector("[data-save]")?.click();
   }));
@@ -279,7 +280,7 @@ function renderHist() {
       const sesTit = sesiones.filter(x => x.fecha === f).map(x => x.dia ? `Día ${x.dia} · ${x.titulo}` : x.titulo);
       const dias = sesTit.length ? sesTit.join(", ") : [...new Set(items.map(h => NOMBRE[h.ej]?.dia).filter(Boolean))].map(n => `Día ${n} · ${DAYS[n - 1].title}`).join(", ");
       const ses = sesiones.filter(x => x.fecha === f);
-      return `<section class="sesion"><h3>${fmtFecha(f, true)}<small>${esc(dias)}</small></h3>${ses.map(x => `<p class="ses-linea">✓ ${esc(x.titulo)}${x.corto ? ` (corto de ${x.corto} min)` : ""} · ${x.minutos} min · ${x.series} series · ${fmtN(x.volumen, 0)} kg movidos${x.records?.length ? ` · ${x.records.length} ${x.records.length === 1 ? "récord" : "récords"}` : ""}</p>${bloqueValoracion(x, true)}`).join("")}<ul class="hist">${items.map(h => filaHist(h, true)).join("")}</ul><div class="res-acciones"><button type="button" class="hist-toggle" data-copiar="dia:${f}">Copiar resumen de este día</button>${puedeCompartir() ? `<button type="button" class="hist-toggle" data-compartir="dia:${f}">Compartir…</button>` : ""}</div></section>`;
+      return `<section class="sesion"><h3>${fmtFecha(f, true)}<small>${esc(dias)}</small></h3>${ses.map(x => `<p class="ses-linea">✓ ${esc(x.titulo)}${x.corto ? ` (corto de ${x.corto} min)` : ""} · ${x.estimado ? "≈ " : ""}${x.minutos} min · ${x.series} series · ${fmtN(x.volumen, 0)} kg movidos${x.records?.length ? ` · ${x.records.length} ${x.records.length === 1 ? "récord" : "récords"}` : ""}</p>${bloqueValoracion(x, true)}`).join("")}<ul class="hist">${items.map(h => filaHist(h, true)).join("")}</ul><div class="res-acciones"><button type="button" class="hist-toggle" data-copiar="dia:${f}">Copiar resumen de este día</button>${puedeCompartir() ? `<button type="button" class="hist-toggle" data-compartir="dia:${f}">Compartir…</button>` : ""}</div></section>`;
     }).join("");
   bindCopiar(main);
   bindCalendario(main);
@@ -349,6 +350,7 @@ function render() {
   $("perfil-btn").setAttribute("aria-pressed", current === MED);
   document.querySelector(".modo").hidden = current >= HIST;
   current === HIST ? renderHist() : current === MED ? renderMed() : renderDay();
+  pintarRecordatorio();
 }
 
 // ---- Temporizador de descanso ----
@@ -605,12 +607,13 @@ function tarjetaResumen(x) {
   return `<section class="resumen" aria-label="Resumen del entrenamiento">
     <h3>Entrenamiento terminado</h3>
     <div class="res-nums">
-      <div><b>${x.minutos}</b><span>minutos</span></div>
+      <div><b>${x.estimado ? "≈ " : ""}${x.minutos}</b><span>minutos</span></div>
       <div><b>${x.ejercicios}</b><span>ejercicios</span></div>
       <div><b>${x.series}</b><span>series</span></div>
       <div><b>${fmtN(x.volumen, 0)}</b><span>kg movidos</span></div>
     </div>
     ${x.auto ? `<p class="res-rec">Se cerró solo por inactividad: cuenta hasta tu última serie, a las ${horaDe(x.fin)}.</p>` : ""}
+    ${x.estimado ? `<p class="res-rec">Duración estimada: ese día no se apuntó la hora de la última serie.</p>` : ""}
     ${x.records?.length ? `<p class="res-rec"><b>Récords de hoy:</b> ${x.records.map(r => `${esc(r.nombre)} (${fmtN(r.e1rm, 0)} kg estimados${r.antes ? `, antes ${fmtN(r.antes, 0)}` : ""})`).join(" · ")}</p>` : `<p class="res-rec">Sin récords hoy. Lo importante es ir sumando: la próxima vez intenta una repetición más en cada ejercicio.</p>`}
     ${x.faltan?.length ? `<p class="res-rec">Te quedaron por hacer: ${x.faltan.map(esc).join(", ")}.</p>` : ""}
     ${bloqueValoracion(x, false)}
@@ -625,7 +628,7 @@ function tarjetaResumen(x) {
   </section>`;
 }
 // Datos de un entrenamiento terminado. "fin" es la hora de su última serie; "ejPlan" son los ejercicios que tocaban: [[id, nombre], …]
-function crearSesion(ents, { fecha, dia, titulo, fin, ejPlan, corto, auto }) {
+function crearSesion(ents, { fecha, dia, titulo, fin, ejPlan, corto, auto, estimado }) {
   const inicio = Math.min(...ents.map(h => h.ts));
   const series = ents.reduce((n, h) => n + (h.series?.length || 1), 0);
   const volumen = ents.reduce((v, h) => v + (h.series || []).reduce((a, x) => a + (num(x.kg) || 0) * (Number(x.reps) || 0), 0), 0);
@@ -642,6 +645,7 @@ function crearSesion(ents, { fecha, dia, titulo, fin, ejPlan, corto, auto }) {
     faltan: ejPlan.filter(e => !hechos.has(e[0])).map(e => e[1]),
     ...(corto ? { corto } : {}),
     ...(auto ? { auto: true } : {}),
+    ...(estimado ? { estimado: true } : {}),
   };
 }
 async function finalizar(d) {
@@ -697,7 +701,7 @@ function entradasDeSesion(x) {
 function textoSesion(x) {
   const ents = entradasDeSesion(x);
   const nSeries = x.series ?? ents.reduce((n, h) => n + (h.series?.length || 1), 0);
-  const cab = [x.dia ? `Día ${x.dia} · ${x.titulo}` : x.titulo, x.minutos ? `${x.minutos} min` : "", `${x.ejercicios ?? ents.length} ejercicios`, `${nSeries} series`, x.volumen ? `${fmtN(x.volumen, 0)} kg movidos` : "", x.corto ? `entreno corto de ${x.corto} min` : ""].filter(Boolean).join(" · ");
+  const cab = [x.dia ? `Día ${x.dia} · ${x.titulo}` : x.titulo, x.minutos ? `${x.estimado ? "≈ " : ""}${x.minutos} min` : "", `${x.ejercicios ?? ents.length} ejercicios`, `${nSeries} series`, x.volumen ? `${fmtN(x.volumen, 0)} kg movidos` : "", x.corto ? `entreno corto de ${x.corto} min` : ""].filter(Boolean).join(" · ");
   return [
     `RESUMEN DE MI ENTRENAMIENTO · ${fechaLarga(x.fecha)}`, cab, "", introResumen(), "",
     ents.map(bloqueEjercicio).join("\n\n"),
@@ -733,7 +737,7 @@ function textoPeriodo(dias) {
   return [
     `RESUMEN DE MIS ÚLTIMAS ${Math.round(dias / 7)} SEMANAS · del ${fmtFecha(desde)} al ${fmtFecha(hasta)}`,
     `${new Set(ents.map(h => h.fecha)).size} días con anotaciones, ${ses.length} ${ses.length === 1 ? "entrenamiento terminado" : "entrenamientos terminados"}`, "", introResumen(),
-    ses.length ? "\nEntrenamientos:\n" + ses.map(x => `- ${fmtFecha(x.fecha)} · ${x.dia ? `Día ${x.dia} · ` : ""}${x.titulo} · ${x.minutos} min · ${x.series} series · ${fmtN(x.volumen, 0)} kg movidos${x.corto ? ` · corto de ${x.corto} min` : ""}`).join("\n") : null,
+    ses.length ? "\nEntrenamientos:\n" + ses.map(x => `- ${fmtFecha(x.fecha)} · ${x.dia ? `Día ${x.dia} · ` : ""}${x.titulo} · ${x.estimado ? "≈ " : ""}${x.minutos} min · ${x.series} series · ${fmtN(x.volumen, 0)} kg movidos${x.corto ? ` · corto de ${x.corto} min` : ""}`).join("\n") : null,
     medidasTxt ? `\nMedidas: ${medidasTxt}` : null,
     "\nEjercicios (de más antiguo a más reciente):\n\n" + ejercicios.join("\n\n"),
     "\nCon esto, ¿qué tendencias ves? Dime qué ejercicios progresan o se estancan y qué cambiarías en las próximas semanas.",
@@ -791,7 +795,7 @@ const REDACCIONES = {
 };
 function cfgCierre() {
   let c = null; try { c = JSON.parse(localStorage.getItem("rutina-cierre-cfg")); } catch {}
-  return { activo: c?.activo !== false, redaccion: REDACCIONES[c?.redaccion] ? c.redaccion : "neutra" };
+  return { activo: c?.activo !== false, recordar: c?.recordar !== false, redaccion: REDACCIONES[c?.redaccion] ? c.redaccion : "neutra" };
 }
 function guardarCfgCierre(cambios) { try { localStorage.setItem("rutina-cierre-cfg", JSON.stringify({ ...cfgCierre(), ...cambios })); } catch {} }
 const horaDe = (ms) => new Date(ms).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
@@ -811,19 +815,63 @@ function planGuardado(fecha) {
 // Al reabrir un entreno se da un margen nuevo: la inactividad cuenta desde ese momento
 const leerReabierto = () => { try { return JSON.parse(localStorage.getItem("rutina-reabierto")); } catch { return null; } };
 function marcarReabierto(fecha) { try { localStorage.setItem("rutina-reabierto", JSON.stringify({ fecha, ts: Date.now() })); } catch {} }
-// Entrenos sin cerrar, uno por fecha. Solo cuentan los que tienen la hora de la última serie: en los anteriores no se sabe cuándo acabaron.
+// Series hechas de un ejercicio entre unas anotaciones (una anotación de texto libre sin series cuenta como hecho)
+function seriesHechas(ents, id) {
+  const e = ents.filter(h => h.ej === id);
+  return e.some(h => !Array.isArray(h.series)) ? Infinity : e.reduce((n, h) => n + h.series.length, 0);
+}
+// Día de la rutina al que pertenecen unas anotaciones: el que tiene más ejercicios entre ellas
+function diaMayoritario(ents) {
+  const votos = {}; ents.forEach(h => { const n = NOMBRE[h.ej]?.dia || 0; votos[n] = (votos[n] || 0) + 1; });
+  return Number(Object.keys(votos).sort((a, b) => votos[b] - votos[a])[0]) || 0;
+}
+const agruparPorFecha = (lista) => { const m = new Map(); lista.forEach(h => (m.get(h.fecha) || m.set(h.fecha, []).get(h.fecha)).push(h)); return m; };
+// Entrenos sin cerrar, uno por fecha. Solo cuentan los que tienen la hora de la última serie: los anteriores se cierran aparte, con una estimación.
 function entrenosAbiertos() {
-  const porFecha = new Map(), re = leerReabierto();
-  historial.forEach(h => { if (!cerrada(h)) (porFecha.get(h.fecha) || porFecha.set(h.fecha, []).get(h.fecha)).push(h); });
-  return [...porFecha].filter(([, ents]) => ents.some(h => h.ult)).map(([fecha, ents]) => {
+  const re = leerReabierto();
+  return [...agruparPorFecha(historial.filter(h => !cerrada(h)))].filter(([, ents]) => ents.some(h => h.ult)).map(([fecha, ents]) => {
     const plan = planGuardado(fecha), ultima = Math.max(...ents.map(actividadDe));
-    const votos = {}; ents.forEach(h => { const n = NOMBRE[h.ej]?.dia || 0; votos[n] = (votos[n] || 0) + 1; });
-    const dia = plan ? plan.dia : Number(Object.keys(votos).sort((a, b) => votos[b] - votos[a])[0]) || 0;
-    const hechas = (id) => { const e = ents.filter(h => h.ej === id); return e.some(h => !Array.isArray(h.series)) ? Infinity : e.reduce((n, h) => n + h.series.length, 0); };
-    const completo = !!plan && Object.keys(plan.obj).length > 0 && Object.entries(plan.obj).every(([id, n]) => hechas(id) >= n);
-    return { fecha, ents, plan, dia, completo, ultima, desde: Math.max(ultima, re?.fecha === fecha ? re.ts : 0) };
+    const completo = !!plan && Object.keys(plan.obj).length > 0 && Object.entries(plan.obj).every(([id, n]) => seriesHechas(ents, id) >= n);
+    return { fecha, ents, plan, dia: plan ? plan.dia : diaMayoritario(ents), completo, ultima, desde: Math.max(ultima, re?.fecha === fecha ? re.ts : 0) };
   });
 }
+// Entrenos de días pasados que se quedaron sin cerrar y sin hora de la última serie. El final se estima: hora del último ejercicio apuntado
+// más lo que se tarda en sus series restantes (medido en tus entrenos: ~4,3 min por serie en los grandes y ~3,5 en el resto).
+const MIN_POR_SERIE = { grande: 4.3, resto: 3.5 };
+function entrenosAntiguos() {
+  return [...agruparPorFecha(historial.filter(h => h.fecha < isoHoy() && !cerrada(h)))].filter(([, ents]) => !ents.some(h => h.ult)).map(([fecha, ents]) => {
+    const ultimo = ents.reduce((a, b) => b.ts > a.ts ? b : a);
+    const fin = Math.round(ultimo.ts + Math.max(0, (ultimo.series?.length || 1) - 1) * (GRANDES.has(ultimo.ej) ? MIN_POR_SERIE.grande : MIN_POR_SERIE.resto) * MIN);
+    return { fecha, ents, fin, minutos: Math.max(1, Math.round((fin - Math.min(...ents.map(h => h.ts))) / MIN)), dia: diaMayoritario(ents) };
+  }).sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+function cerrarEntrenosAntiguos() {
+  const grupos = entrenosAntiguos();
+  grupos.forEach(g => {
+    const d = DAYS.find(x => x.n === g.dia);
+    const ses = crearSesion(g.ents, { fecha: g.fecha, dia: g.dia, titulo: d?.title || "Entrenamiento", fin: g.fin, ejPlan: [], estimado: true });
+    let id = g.dia ? `${g.fecha}_dia${g.dia}` : `${g.fecha}_hoy`;
+    if (sesiones.some(x => x.id === id)) id += "_" + g.fin.toString(36);
+    sesiones = sesiones.concat({ id, ...ses });
+  });
+  if (grupos.length) try { localStorage.setItem("rutina-sesiones", JSON.stringify(sesiones)); } catch {}
+  return grupos.length;
+}
+// ---- Recordatorio al terminar: al acabar la última serie que tocaba, una barra pide cerrar el entrenamiento ----
+let recordatorioOculto = null;   // entreno al que dijiste «Aún no» (solo hasta recargar la app)
+function todoHechoHoy(d = DAYS[current]) {
+  if (!d) return false;
+  const ents = datosHoy(d);
+  return ents.length > 0 && Object.entries(planDia(d).series).every(([id, n]) => seriesHechas(ents, id) >= n);
+}
+function pintarRecordatorio() {
+  const d = DAYS[current], clave = d ? claveSesion(d) : null;
+  const ver = !!d && cfgCierre().recordar && todoHechoHoy(d) && !sesiones.some(x => x.id === clave) && recordatorioOculto !== clave;
+  $("recordatorio").hidden = !ver;
+  document.body.classList.toggle("con-recordatorio", ver);
+}
+$("rec-cerrar").addEventListener("click", () => { const d = DAYS[current]; if (d) finalizar(d); });
+$("rec-luego").addEventListener("click", () => { const d = DAYS[current]; if (d) recordatorioOculto = claveSesion(d); pintarRecordatorio(); });
 function cerrarEntreno(g) {
   const d = DAYS.find(x => x.n === g.dia);
   const ejPlan = g.plan ? Object.keys(g.plan.obj).map(id => [id, NOMBRE[id]?.name || id]) : (d?.ex || []);
@@ -945,7 +993,7 @@ function records() {
 function renderMed() {
   const main = $("day");
   main.style.setProperty("--c", "var(--d3)");
-  const cierre = cfgCierre();
+  const cierre = cfgCierre(), antiguos = entrenosAntiguos();
   const orden = medidas.slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
   const ult = orden[orden.length - 1], pri = orden[0];
   let altura = num(perfil.altura); if (altura && altura < 3) altura *= 100; // acepta metros o centímetros
@@ -1036,10 +1084,19 @@ function renderMed() {
         : `<p class="empty">Aparecerá cuando apuntes en modo "Serie por serie" el press de banca, la prensa, el rumano, el press militar o el remo.</p>`}
     </section>
 
-    <section class="bloque">
+    ${antiguos.length ? `<section class="bloque" id="sec-antiguos">
+      <h3>Entrenamientos que se quedaron sin cerrar</h3>
+      <p class="nota">Hay ${antiguos.length} ${antiguos.length === 1 ? "entrenamiento anotado" : "entrenamientos anotados"} que nunca cerraste, y de esos días no se guardó la hora de la última serie. Se pueden cerrar para que salgan como entrenamientos terminados en el Historial. La duración se calcula por la hora de tu último ejercicio y lo que sueles tardar por serie (unos 4 min en los grandes y 3,5 en el resto), y queda marcada como estimada. No se borra ni se cambia ninguna anotación.</p>
+      <ul class="lista-antiguos">${antiguos.map(g => `<li>${esc(fmtFecha(g.fecha))} · ${g.dia ? `Día ${g.dia}` : "Entreno"} · ${g.ents.length} ${g.ents.length === 1 ? "ejercicio" : "ejercicios"} · ≈ ${fmtMin(g.minutos * 60)}</li>`).join("")}</ul>
+      <div class="res-acciones"><button type="button" class="fin-btn" id="cerrar-antiguos">Cerrarlos con duración estimada</button></div>
+    </section>
+
+    ` : ""}<section class="bloque">
       <h3>Cierre automático del entrenamiento</h3>
       <p class="nota">Si dejas de apuntar series, la app cierra sola el entrenamiento: a los <b>20 minutos</b> si ya hiciste todo lo de hoy, a los <b>60</b> si te quedaba algo, y nunca mientras corre el descanso. Lo cuenta hasta tu última serie, no hasta que vuelves a abrir la app. Lo comprueba al abrirla o al volver a ella: con el móvil bloqueado una app web no puede hacer nada.</p>
       <div class="tiempo-op" role="group" aria-label="Cierre automático">${[["1", "Activado"], ["0", "Desactivado"]].map(([v, t]) => `<button type="button" data-cierre-activo="${v}" aria-pressed="${(v === "1") === cierre.activo}">${t}</button>`).join("")}</div>
+      <p class="nota"><b>Recordatorio.</b> Al acabar la última serie que tocaba, sale abajo una barra que te pide cerrar el entrenamiento (y no arranca el descanso):</p>
+      <div class="tiempo-op" role="group" aria-label="Recordatorio al terminar">${[["1", "Activado"], ["0", "Desactivado"]].map(([v, t]) => `<button type="button" data-recordar="${v}" aria-pressed="${(v === "1") === cierre.recordar}">${t}</button>`).join("")}</div>
       <p class="nota"><b>Cómo te lo dice.</b> Toca una redacción para elegirla y ver cómo queda:</p>
       <div class="tiempo-op" role="group" aria-label="Redacción del aviso">${Object.entries(REDACCIONES).map(([k, r]) => `<button type="button" data-redaccion="${k}" aria-pressed="${cierre.redaccion === k}">${esc(r.nombre)}</button>`).join("")}</div>
     </section>
@@ -1080,6 +1137,10 @@ function renderMed() {
     </section>`;
   $("exportar").addEventListener("click", exportarDatos);
   bindCierreAuto();
+  $("cerrar-antiguos")?.addEventListener("click", () => {
+    const n = cerrarEntrenosAntiguos();
+    $("sec-antiguos").innerHTML = `<h3>Entrenamientos que se quedaron sin cerrar</h3><p class="nota">✓ ${n} ${n === 1 ? "entrenamiento cerrado" : "entrenamientos cerrados"} con duración estimada. Los verás como terminados en el Historial.</p>`;
+  });
   bindCodigoHistorial();
   $("importar").addEventListener("change", e => { const f = e.target.files?.[0]; if (f) importarDatos(f); e.target.value = ""; });
   $("cargar-historial").addEventListener("click", cargarHistorialCifrado);
@@ -1148,8 +1209,9 @@ async function escribirHoy(ej, series) {
 }
 function guardarSerie(ej, serie, n) {
   const series = [...(entradaHoy(ej)?.series || []), serie];
-  iniciarDescanso(ej, n);
-  return escribirHoy(ej, series);
+  const p = escribirHoy(ej, series);   // en local se guarda al momento
+  if (todoHechoHoy()) pararTimer(); else iniciarDescanso(ej, n);   // tras la última serie que tocaba no hay descanso: toca cerrar (sale el recordatorio)
+  return p;
 }
 function deshacerSerie(ej) {
   const series = (entradaHoy(ej)?.series || []).slice(0, -1);
@@ -1246,8 +1308,10 @@ function bindCierreAuto() {
     const c = cfgCierre();
     document.querySelectorAll("[data-cierre-activo]").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.cierreActivo === "1") === c.activo)));
     document.querySelectorAll("[data-redaccion]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.redaccion === c.redaccion)));
+    document.querySelectorAll("[data-recordar]").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.recordar === "1") === c.recordar)));
   };
   document.querySelectorAll("[data-cierre-activo]").forEach(b => b.addEventListener("click", () => { guardarCfgCierre({ activo: b.dataset.cierreActivo === "1" }); pintar(); }));
+  document.querySelectorAll("[data-recordar]").forEach(b => b.addEventListener("click", () => { guardarCfgCierre({ recordar: b.dataset.recordar === "1" }); pintar(); }));
   document.querySelectorAll("[data-redaccion]").forEach(b => b.addEventListener("click", () => { guardarCfgCierre({ redaccion: b.dataset.redaccion }); pintar(); mostrarCierre(true); }));
 }
 function bindCodigoHistorial() {

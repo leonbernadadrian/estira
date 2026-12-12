@@ -35,6 +35,13 @@ funciona sin internet. Al abrirla aparecen dos opciones:
   cierran solos los entrenos con anotaciones hechas desde esta versión (las antiguas no tienen `ult`, no se sabe cuándo
   acabaron). En Perfil se puede desactivar y elegir entre tres redacciones del aviso (`rutina-cierre-cfg`). Un entreno
   que cruza la medianoche cuenta como dos, uno por fecha.
+  **Recordatorio:** al guardar la última serie que tocaba (según el plan de hoy), no arranca el descanso y sale abajo una
+  barra «Has hecho todo lo de hoy» con «Finalizar entrenamiento» y «Aún no» (vuelve a salir al recargar si el entreno
+  sigue abierto; se puede desactivar en Perfil).
+  **Entrenos antiguos sin cerrar:** si hay días pasados con anotaciones sin cerrar y sin `ult`, Perfil muestra la lista
+  y un botón que los cierra con **duración estimada** (`estimado: true`, se ve como «≈ 40 min»): final = hora del último
+  ejercicio apuntado + sus series restantes × ~4,3 min (grandes) o ~3,5 min (resto), medido en los entrenos cerrados a
+  mano. No cambia ni borra ninguna anotación.
 - **Estiramientos** (`estira.html`): sesiones guiadas por zonas del cuerpo con tiempos y dibujos. La mayoría de posturas son
   sobre esterilla (a cuatro apoyos, tumbado, sentado en el suelo) y de yoga, de 30 a 50 segundos cada una según la duración.
   Nunca repite una postura dentro de una sesión. Opcional y apagada de serie: una **voz** que dice el nombre de cada
