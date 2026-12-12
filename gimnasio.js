@@ -610,6 +610,7 @@ function tarjetaResumen(x) {
       <div><b>${x.series}</b><span>series</span></div>
       <div><b>${fmtN(x.volumen, 0)}</b><span>kg movidos</span></div>
     </div>
+    ${x.auto ? `<p class="res-rec">Se cerró solo por inactividad: cuenta hasta tu última serie, a las ${horaDe(x.fin)}.</p>` : ""}
     ${x.records?.length ? `<p class="res-rec"><b>Récords de hoy:</b> ${x.records.map(r => `${esc(r.nombre)} (${fmtN(r.e1rm, 0)} kg estimados${r.antes ? `, antes ${fmtN(r.antes, 0)}` : ""})`).join(" · ")}</p>` : `<p class="res-rec">Sin récords hoy. Lo importante es ir sumando: la próxima vez intenta una repetición más en cada ejercicio.</p>`}
     ${x.faltan?.length ? `<p class="res-rec">Te quedaron por hacer: ${x.faltan.map(esc).join(", ")}.</p>` : ""}
     ${bloqueValoracion(x, false)}
@@ -623,24 +624,31 @@ function tarjetaResumen(x) {
     </div>
   </section>`;
 }
-async function finalizar(d) {
-  const hoy = datosHoy(d);
-  const inicio = Math.min(...hoy.map(h => h.ts));
-  const series = hoy.reduce((n, h) => n + (h.series?.length || 1), 0);
-  const volumen = hoy.reduce((v, h) => v + (h.series || []).reduce((a, x) => a + (num(x.kg) || 0) * (Number(x.reps) || 0), 0), 0);
-  const records = hoy.filter(h => Array.isArray(h.series)).map(h => {
+// Datos de un entrenamiento terminado. "fin" es la hora de su última serie; "ejPlan" son los ejercicios que tocaban: [[id, nombre], …]
+function crearSesion(ents, { fecha, dia, titulo, fin, ejPlan, corto, auto }) {
+  const inicio = Math.min(...ents.map(h => h.ts));
+  const series = ents.reduce((n, h) => n + (h.series?.length || 1), 0);
+  const volumen = ents.reduce((v, h) => v + (h.series || []).reduce((a, x) => a + (num(x.kg) || 0) * (Number(x.reps) || 0), 0), 0);
+  const records = ents.filter(h => Array.isArray(h.series)).map(h => {
     const hoyMax = Math.max(...h.series.map(e1rm));
-    const antes = Math.max(0, ...historial.filter(o => o.ej === h.ej && normVar(o.variante) === normVar(h.variante) && o.fecha < isoHoy() && Array.isArray(o.series)).flatMap(o => o.series.map(e1rm)));   // cada máquina o variante, contra sí misma
+    const antes = Math.max(0, ...historial.filter(o => o.ej === h.ej && normVar(o.variante) === normVar(h.variante) && o.fecha < fecha && Array.isArray(o.series)).flatMap(o => o.series.map(e1rm)));   // cada máquina o variante, contra sí misma
     return hoyMax > antes ? { nombre: (NOMBRE[h.ej]?.name || h.ej) + (h.variante ? ` · ${h.variante}` : ""), e1rm: Math.round(hoyMax * 10) / 10, antes: antes ? Math.round(antes * 10) / 10 : 0 } : null;
   }).filter(Boolean);
-  const hechos = new Set(hoy.map(h => h.ej));
-  const ses = {
-    fecha: isoHoy(), dia: typeof d.n === "number" ? d.n : 0, titulo: d.title,
-    inicio, fin: Date.now(), minutos: Math.max(1, Math.round((Date.now() - inicio) / 60000)),
+  const hechos = new Set(ents.map(h => h.ej));
+  return {
+    fecha, dia, titulo,
+    inicio, fin, minutos: Math.max(1, Math.round((fin - inicio) / 60000)),
     ejercicios: hechos.size, series, volumen: Math.round(volumen), records,
-    faltan: planDia(d).ex.filter(e => !hechos.has(e[0])).map(e => e[1]),
-    ...(tiempo ? { corto: tiempo } : {}),
+    faltan: ejPlan.filter(e => !hechos.has(e[0])).map(e => e[1]),
+    ...(corto ? { corto } : {}),
+    ...(auto ? { auto: true } : {}),
   };
+}
+async function finalizar(d) {
+  const hoy = datosHoy(d);
+  // La duración llega hasta tu última serie, no hasta que pulsas el botón. Con anotaciones de antes de guardar esa hora (sin "ult") se usa la hora de ahora.
+  const fin = hoy.some(h => h.ult) ? Math.max(...hoy.map(actividadDe)) : Date.now();
+  const ses = crearSesion(hoy, { fecha: isoHoy(), dia: typeof d.n === "number" ? d.n : 0, titulo: d.title, fin, ejPlan: planDia(d).ex, corto: tiempo });
   pararTimer();
   const id = claveSesion(d);
   if (storeSes) { try { await storeSes.doc(id).set(ses); } catch { return alertaEstado("No se pudo cerrar el entrenamiento"); } }
@@ -766,9 +774,111 @@ function bindCopiar(root) {
 }
 async function reabrir(d) {
   const id = claveSesion(d);
+  marcarReabierto(isoHoy());   // para que el cierre automático no lo vuelva a cerrar al momento
   if (storeSes) { try { await storeSes.doc(id).delete(); } catch {} }
   else { sesiones = sesiones.filter(x => x.id !== id); try { localStorage.setItem("rutina-sesiones", JSON.stringify(sesiones)); } catch {} render(); }
 }
+
+// ---- Cierre automático por inactividad ----
+// Una app web no puede hacer nada con el móvil bloqueado, así que el cierre se comprueba al abrir la app, al volver a ella
+// y, si la dejas abierta sin tocarla, cada minuto. Siempre es retroactivo: el entreno acaba en la hora de tu última serie, no en la de ahora.
+const MIN = 60000;
+const LIMITE_TODO_HECHO = 20 * MIN, LIMITE_QUEDAN = 60 * MIN;   // sin apuntar ninguna serie: si ya hiciste todo lo de hoy / si aún te quedaba algo
+const REDACCIONES = {
+  neutra: { nombre: "Neutra", titulo: "Entrenamiento cerrado", texto: (q) => `Hemos cerrado tu entrenamiento por inactividad. Lo contamos hasta tu última serie, ${q.cuando}: ${q.dur}.` },
+  pregunta: { nombre: "Con pregunta", titulo: "¿Seguías entrenando?", texto: (q) => `Cerramos tu entreno ${q.cuando}, tras tu última serie (${q.dur}). Si seguías, puedes reabrirlo.` },
+  corta: { nombre: "Corta", titulo: "Entreno cerrado", texto: (q) => `${q.dur}, hasta tu última serie (${q.cuando}).` },
+};
+function cfgCierre() {
+  let c = null; try { c = JSON.parse(localStorage.getItem("rutina-cierre-cfg")); } catch {}
+  return { activo: c?.activo !== false, redaccion: REDACCIONES[c?.redaccion] ? c.redaccion : "neutra" };
+}
+function guardarCfgCierre(cambios) { try { localStorage.setItem("rutina-cierre-cfg", JSON.stringify({ ...cfgCierre(), ...cambios })); } catch {} }
+const horaDe = (ms) => new Date(ms).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+const actividadDe = (h) => h.ult || h.ts;   // hora de la última serie apuntada (las anotaciones antiguas solo tienen la de la primera)
+const timerCorriendo = () => !$("timer").hidden && !$("timer").classList.contains("fin");
+let ultimoToque = Date.now();
+["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, () => { ultimoToque = Date.now(); }, { capture: true, passive: true }));
+// Foto del plan de hoy al apuntar: al cerrar sirve para saber si ya habías hecho todo lo que tocaba (el plan solo se recuerda el mismo día)
+function guardarPlanHoy() {
+  const d = DAYS[current];
+  if (!d) return;
+  try { localStorage.setItem("rutina-plan-hoy", JSON.stringify({ fecha: isoHoy(), dia: typeof d.n === "number" ? d.n : 0, tiempo, obj: planDia(d).series })); } catch {}
+}
+function planGuardado(fecha) {
+  try { const p = JSON.parse(localStorage.getItem("rutina-plan-hoy")); return p?.fecha === fecha && p.obj && typeof p.obj === "object" ? p : null; } catch { return null; }
+}
+// Al reabrir un entreno se da un margen nuevo: la inactividad cuenta desde ese momento
+const leerReabierto = () => { try { return JSON.parse(localStorage.getItem("rutina-reabierto")); } catch { return null; } };
+function marcarReabierto(fecha) { try { localStorage.setItem("rutina-reabierto", JSON.stringify({ fecha, ts: Date.now() })); } catch {} }
+// Entrenos sin cerrar, uno por fecha. Solo cuentan los que tienen la hora de la última serie: en los anteriores no se sabe cuándo acabaron.
+function entrenosAbiertos() {
+  const porFecha = new Map(), re = leerReabierto();
+  historial.forEach(h => { if (!cerrada(h)) (porFecha.get(h.fecha) || porFecha.set(h.fecha, []).get(h.fecha)).push(h); });
+  return [...porFecha].filter(([, ents]) => ents.some(h => h.ult)).map(([fecha, ents]) => {
+    const plan = planGuardado(fecha), ultima = Math.max(...ents.map(actividadDe));
+    const votos = {}; ents.forEach(h => { const n = NOMBRE[h.ej]?.dia || 0; votos[n] = (votos[n] || 0) + 1; });
+    const dia = plan ? plan.dia : Number(Object.keys(votos).sort((a, b) => votos[b] - votos[a])[0]) || 0;
+    const hechas = (id) => { const e = ents.filter(h => h.ej === id); return e.some(h => !Array.isArray(h.series)) ? Infinity : e.reduce((n, h) => n + h.series.length, 0); };
+    const completo = !!plan && Object.keys(plan.obj).length > 0 && Object.entries(plan.obj).every(([id, n]) => hechas(id) >= n);
+    return { fecha, ents, plan, dia, completo, ultima, desde: Math.max(ultima, re?.fecha === fecha ? re.ts : 0) };
+  });
+}
+function cerrarEntreno(g) {
+  const d = DAYS.find(x => x.n === g.dia);
+  const ejPlan = g.plan ? Object.keys(g.plan.obj).map(id => [id, NOMBRE[id]?.name || id]) : (d?.ex || []);
+  const ses = crearSesion(g.ents, { fecha: g.fecha, dia: g.dia, titulo: d?.title || "Entrenamiento", fin: g.ultima, ejPlan, corto: g.plan?.tiempo, auto: true });
+  let id = g.dia ? `${g.fecha}_dia${g.dia}` : `${g.fecha}_hoy`;
+  if (sesiones.some(x => x.id === id)) id += "_" + g.ultima.toString(36);   // ya había otro entreno cerrado ese día: no se pisa
+  sesiones = sesiones.concat({ id, ...ses });
+  return id;
+}
+const pendientesCierre = () => { try { const ids = JSON.parse(localStorage.getItem("rutina-aviso-cierre")); return Array.isArray(ids) ? ids.filter(id => sesiones.some(s => s.id === id)) : []; } catch { return []; } };
+const guardarPendientes = (ids) => { try { localStorage.setItem("rutina-aviso-cierre", JSON.stringify(ids)); } catch {} };
+// Devuelve cuántos entrenos ha cerrado. origen: "inicio" (al abrir), "visible" (al volver a la app) o "reloj" (cada minuto, con la app abierta)
+function cerrarPorInactividad(origen) {
+  if (!cfgCierre().activo || timerCorriendo()) return 0;   // nunca mientras corre el descanso
+  if (origen === "reloj" && (document.hidden || Date.now() - ultimoToque < 5 * MIN)) return 0;   // no se interrumpe a quien está tocando la app
+  const ahora = Date.now();
+  const ids = entrenosAbiertos().filter(g => ahora - g.desde >= (g.completo ? LIMITE_TODO_HECHO : LIMITE_QUEDAN)).map(cerrarEntreno);
+  if (!ids.length) return 0;
+  try { localStorage.setItem("rutina-sesiones", JSON.stringify(sesiones)); } catch {}
+  guardarPendientes([...pendientesCierre(), ...ids]);
+  return ids.length;
+}
+let cierreMostrado = null;   // { id } de un entreno cerrado, o { ejemplo: true }
+function mostrarCierre(ejemplo) {
+  if (!$("cierre-bg").hidden) return;
+  let x, id = null;
+  if (ejemplo) x = { fecha: isoHoy(), dia: 2, titulo: "Espalda y bíceps", minutos: 52, ejercicios: 5, series: 12, fin: Date.now() - 25 * MIN };
+  else { id = pendientesCierre()[0]; x = sesiones.find(s => s.id === id); if (!x) return; }
+  const r = REDACCIONES[cfgCierre().redaccion], hoyEs = x.fecha === isoHoy();
+  $("cierre-titulo").textContent = r.titulo;
+  $("cierre-texto").textContent = r.texto({ cuando: hoyEs ? `a las ${horaDe(x.fin)}` : `el ${fmtFecha(x.fecha, true)} a las ${horaDe(x.fin)}`, dur: fmtMin(x.minutos * 60) });
+  $("cierre-detalle").textContent = [x.dia ? `Día ${x.dia} · ${x.titulo}` : x.titulo, `${x.ejercicios} ${x.ejercicios === 1 ? "ejercicio" : "ejercicios"}`, `${x.series} ${x.series === 1 ? "serie" : "series"}`].join(" · ");
+  $("cierre-sigo").hidden = !ejemplo && !hoyEs;   // un entreno de otro día ya no se puede reabrir desde hoy
+  cierreMostrado = ejemplo ? { ejemplo: true } : { id };
+  $("cierre-bg").hidden = false; $("cierre-vale").focus();
+}
+function cerrarAvisoCierre(sigo) {
+  const c = cierreMostrado; $("cierre-bg").hidden = true; cierreMostrado = null;
+  if (!c || c.ejemplo) return;
+  guardarPendientes(pendientesCierre().filter(id => id !== c.id));
+  if (sigo) {   // «Seguía entrenando»: se reabre y se vuelve a ese día
+    const x = sesiones.find(s => s.id === c.id);
+    sesiones = sesiones.filter(s => s.id !== c.id);
+    try { localStorage.setItem("rutina-sesiones", JSON.stringify(sesiones)); } catch {}
+    if (x) { marcarReabierto(x.fecha); const i = DAYS.findIndex(d => d.n === x.dia); if (i >= 0) { current = i; eligioTab = true; aviso = ""; try { localStorage.setItem("rutina-dia", i); } catch {} } }
+    render();
+  }
+  setTimeout(() => mostrarCierre(), 0);   // por si hay otro pendiente
+}
+$("cierre-vale").addEventListener("click", () => cerrarAvisoCierre(false));
+$("cierre-sigo").addEventListener("click", () => cerrarAvisoCierre(true));
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("cierre-bg").hidden) cerrarAvisoCierre(false); });
+const comprobarCierre = (origen) => { if (cerrarPorInactividad(origen)) { render(); mostrarCierre(); } };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) comprobarCierre("visible"); });
+setInterval(() => comprobarCierre("reloj"), 60000);
 
 function pararTimer() { clearInterval(tTick); clearTimeout(tFinTimeout); $("timer").hidden = true; document.body.classList.remove("con-timer"); }
 function pitido() {
@@ -835,6 +945,7 @@ function records() {
 function renderMed() {
   const main = $("day");
   main.style.setProperty("--c", "var(--d3)");
+  const cierre = cfgCierre();
   const orden = medidas.slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
   const ult = orden[orden.length - 1], pri = orden[0];
   let altura = num(perfil.altura); if (altura && altura < 3) altura *= 100; // acepta metros o centímetros
@@ -926,6 +1037,14 @@ function renderMed() {
     </section>
 
     <section class="bloque">
+      <h3>Cierre automático del entrenamiento</h3>
+      <p class="nota">Si dejas de apuntar series, la app cierra sola el entrenamiento: a los <b>20 minutos</b> si ya hiciste todo lo de hoy, a los <b>60</b> si te quedaba algo, y nunca mientras corre el descanso. Lo cuenta hasta tu última serie, no hasta que vuelves a abrir la app. Lo comprueba al abrirla o al volver a ella: con el móvil bloqueado una app web no puede hacer nada.</p>
+      <div class="tiempo-op" role="group" aria-label="Cierre automático">${[["1", "Activado"], ["0", "Desactivado"]].map(([v, t]) => `<button type="button" data-cierre-activo="${v}" aria-pressed="${(v === "1") === cierre.activo}">${t}</button>`).join("")}</div>
+      <p class="nota"><b>Cómo te lo dice.</b> Toca una redacción para elegirla y ver cómo queda:</p>
+      <div class="tiempo-op" role="group" aria-label="Redacción del aviso">${Object.entries(REDACCIONES).map(([k, r]) => `<button type="button" data-redaccion="${k}" aria-pressed="${cierre.redaccion === k}">${esc(r.nombre)}</button>`).join("")}</div>
+    </section>
+
+    <section class="bloque">
       <h3>Código de historial</h3>
       <p class="nota">Si vuelves a añadir la app a la pantalla de inicio o cambias de móvil, el historial <b>no viaja solo</b>: la app nueva empieza vacía. Genera un código, guárdalo (en Notas o mándatelo por WhatsApp) y pégalo en la app nueva para recuperarlo todo. Cada vez que lo generas sale uno nuevo, con todo lo que llevas hasta hoy. Es un texto largo (unos 10 000 caracteres): se copia y se pega, no se escribe a mano.</p>
       <p class="nota" id="cod-ultimo">${textoUltimoCodigo()}</p>
@@ -960,6 +1079,7 @@ function renderMed() {
       <p class="nota">Cada 2–3 semanas: de frente, de lado y de espaldas, relajado y contraído, por la mañana y con la misma luz. Guárdalas en un álbum del móvil. Si sube el peso y no ves cambio en las fotos ni en el brazo, revisa la comida.</p>
     </section>`;
   $("exportar").addEventListener("click", exportarDatos);
+  bindCierreAuto();
   bindCodigoHistorial();
   $("importar").addEventListener("change", e => { const f = e.target.files?.[0]; if (f) importarDatos(f); e.target.value = ""; });
   $("cargar-historial").addEventListener("click", cargarHistorialCifrado);
@@ -1015,14 +1135,15 @@ function resumen(series) {
 function entradaHoy(ej) { return historial.find(h => h.ej === ej && h.fecha === isoHoy() && h.porSerie && !cerrada(h)); }
 async function escribirHoy(ej, series) {
   const id = entradaHoy(ej)?.id || `${isoHoy()}_${ej}_${Date.now().toString(36)}`;
-  const entry = { ej, texto: resumen(series), series, fecha: isoHoy(), ts: entradaHoy(ej)?.ts || Date.now(), porSerie: true, ...camposMeta(metaDe(ej)) };
+  // ts = hora de la primera serie; ult = hora de la última (sirve para contar la duración real y para cerrar el entreno por inactividad)
+  const entry = { ej, texto: resumen(series), series, fecha: isoHoy(), ts: entradaHoy(ej)?.ts || Date.now(), ult: Date.now(), porSerie: true, ...camposMeta(metaDe(ej)) };
   document.activeElement?.blur?.();
   if (store) {
     try { series.length ? await store.doc(id).set(entry) : await store.doc(id).delete(); } catch { alertaEstado("No se pudo guardar la serie"); }
   } else {
     historial = historial.filter(h => h.id !== id);
     if (series.length) historial.push({ id, ...entry });
-    saveLocal(); render();
+    saveLocal(); guardarPlanHoy(); render();
   }
 }
 function guardarSerie(ej, serie, n) {
@@ -1035,12 +1156,13 @@ function deshacerSerie(ej) {
   return escribirHoy(ej, series);
 }
 async function anotar(ej, texto, series) {
-  const entry = { ej, texto, fecha: isoHoy(), ts: Date.now(), ...camposMeta(metaDe(ej)) };
+  const ahora = Date.now();
+  const entry = { ej, texto, fecha: isoHoy(), ts: ahora, ult: ahora, ...camposMeta(metaDe(ej)) };
   if (series) entry.series = series;
   if (store) {
     try { await store.add(entry); } catch { alertaEstado("No se pudo guardar la anotación"); }
   } else {
-    historial.push({ id: "h" + entry.ts.toString(36), ...entry }); saveLocal(); render();
+    historial.push({ id: "h" + entry.ts.toString(36), ...entry }); saveLocal(); guardarPlanHoy(); render();
   }
 }
 async function borrar(id) {
@@ -1119,6 +1241,15 @@ function marcarCodigoGuardado() {
   try { localStorage.setItem("rutina-codigo-meta", JSON.stringify({ ts: Date.now(), anotaciones: historial.length, sesiones: sesiones.length })); } catch {}
   const el = $("cod-ultimo"); if (el) el.textContent = textoUltimoCodigo();
 }
+function bindCierreAuto() {
+  const pintar = () => {
+    const c = cfgCierre();
+    document.querySelectorAll("[data-cierre-activo]").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.cierreActivo === "1") === c.activo)));
+    document.querySelectorAll("[data-redaccion]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.redaccion === c.redaccion)));
+  };
+  document.querySelectorAll("[data-cierre-activo]").forEach(b => b.addEventListener("click", () => { guardarCfgCierre({ activo: b.dataset.cierreActivo === "1" }); pintar(); }));
+  document.querySelectorAll("[data-redaccion]").forEach(b => b.addEventListener("click", () => { guardarCfgCierre({ redaccion: b.dataset.redaccion }); pintar(); mostrarCierre(true); }));
+}
 function bindCodigoHistorial() {
   const estado = (t) => { const el = $("cod-estado"); if (el) el.textContent = t; };
   $("cod-generar").addEventListener("click", async () => {
@@ -1193,5 +1324,7 @@ try { historial = JSON.parse(localStorage.getItem(LS) || "[]"); } catch {}
 try { medidas = JSON.parse(localStorage.getItem("rutina-medidas") || "[]"); } catch {}
 try { perfil = JSON.parse(localStorage.getItem("rutina-perfil") || "{}"); } catch {}
 try { sesiones = JSON.parse(localStorage.getItem("rutina-sesiones") || "[]"); } catch {}
+cerrarPorInactividad("inicio");   // antes de elegir el día que toca: un entreno que se quedó abierto se cierra primero
 abrirSiguiente();
 render();
+mostrarCierre();

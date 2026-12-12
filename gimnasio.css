@@ -75,6 +75,10 @@ ol.ex { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: 
 .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .sheet h2 { margin: 0; font-family: var(--f-display); font-size: 21px; text-wrap: balance; }
 .sheet h3 { margin: 8px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.sheet .fin-btn { --c: var(--accent); }
+.cierre-texto { margin: 0; font-size: 15.5px; line-height: 1.45; text-wrap: pretty; }
+.cierre-detalle { margin: 0; font-size: 13px; color: var(--muted); }
+#cierre-bg .res-acciones { margin-top: 6px; }
 .info-musc { margin: 0; font-size: 14px; }
 .info-pasos, .info-err { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; }
 .info-err { color: var(--muted); }

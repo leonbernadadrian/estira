@@ -25,6 +25,16 @@ funciona sin internet. Al abrirla aparecen dos opciones:
   texto con la fecha, los ejercicios, series, variante, apuntes, la última vez y los récords, para pegarlo en un chat con
   Claude. El Historial también copia el resumen de las últimas 4 semanas. En el móvil sale además «Compartir…».
   Si el navegador no deja copiar, se muestra el texto ya seleccionado para copiarlo a mano.
+  **Duración real y cierre automático:** cada anotación guarda la hora de su primera serie (`ts`) y de la última (`ult`).
+  Al terminar, el entrenamiento **cuenta hasta tu última serie**, no hasta que pulsas «Finalizar». Si dejas de apuntar,
+  la app lo cierra sola: a los **20 min** si ya hiciste todas las series que tocaban (según el plan de hoy, que se guarda
+  como foto en `rutina-plan-hoy` cada vez que apuntas), a los **60 min** si te quedaba algo, y nunca mientras corre el
+  descanso. Una app web no puede hacer nada con el móvil bloqueado, así que lo comprueba al abrir la app, al volver a ella
+  y, si la dejas abierta sin tocarla 5 min, cada minuto. El cierre es retroactivo (acaba en la hora de la última serie) y
+  muestra un aviso con «Vale» y «Seguía entrenando» (reabre el entreno; la inactividad cuenta desde ese momento). Solo se
+  cierran solos los entrenos con anotaciones hechas desde esta versión (las antiguas no tienen `ult`, no se sabe cuándo
+  acabaron). En Perfil se puede desactivar y elegir entre tres redacciones del aviso (`rutina-cierre-cfg`). Un entreno
+  que cruza la medianoche cuenta como dos, uno por fecha.
 - **Estiramientos** (`estira.html`): sesiones guiadas por zonas del cuerpo con tiempos y dibujos. La mayoría de posturas son
   sobre esterilla (a cuatro apoyos, tumbado, sentado en el suelo) y de yoga, de 30 a 50 segundos cada una según la duración.
   Nunca repite una postura dentro de una sesión. Opcional y apagada de serie: una **voz** que dice el nombre de cada
