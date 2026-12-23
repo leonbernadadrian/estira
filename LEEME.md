@@ -17,6 +17,12 @@ funciona sin internet. Al abrirla aparecen dos opciones:
   prensa, rumano; el remo en polea se queda en 2:30) y 1:30 en el aislamiento. Los entrenos de 20 y 40 min descansan menos.
   **Rutina:** el Día 3 empieza con la prensa (4 × 8–12) en lugar de la sentadilla, y el Día 4 termina con curl de muñeca
   (2 × 12–15) para el antebrazo. Las anotaciones antiguas de sentadilla siguen saliendo en el Historial.
+  **Saltos (meta: el mate):** el Día 3 empieza con un bloque sin material que progresa solo según los días de salto
+  hechos (no según el calendario): fase 1, saltitos de tobillo, sentadilla con salto con pausa y salto vertical; desde el
+  día 5 de salto entra el salto con carrera; desde el día 9 los saltos seguidos sustituyen a la sentadilla con salto.
+  Solo repeticiones (vienen ya escritas, basta tocar ✓), con descansos propios de 45 a 90 s. En Perfil, «Camino al mate»
+  usa la medida «Toque saltando» (cm) y dice cuánto falta para la red, el tablero, el aro y el mate. En el código, `SALTO`
+  y `FASES` al principio de `gimnasio.js`.
   **Máquina o variante y apunte:** cada ejercicio tiene un bloque plegable donde puedes escribir la máquina o variante
   (vacío = la de siempre) y un apunte corto. Se guardan dentro de la anotación del día (campos opcionales `variante` y
   `nota`; las anotaciones antiguas no los tienen y cuentan como «la de siempre»). La «Última vez», la sugerencia de peso,

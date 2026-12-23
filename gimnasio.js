@@ -16,7 +16,7 @@ const DAYS = [
     ["curl-inclinado", "Curl inclinado con mancuernas", "Banco a unos 45°", "2 × 10–12", "Estira la cabeza larga del bíceps al tener el brazo por detrás del cuerpo."],
   ]},
   { n: 3, c: "var(--d3)", title: "Pierna", note: "7 series de cuádriceps · 6 de femoral · 3 de gemelo", ex: [
-    ["prensa", "Prensa", "Pies a la anchura de los hombros; baja hasta unos 90° o algo más, sin despegar la cadera", "4 × 8–12", "Es el ejercicio principal de cuádriceps y glúteo del día: se carga mucho peso con la espalda apoyada y sin agarre."],
+    ["prensa", "Prensa", "Pies a la anchura de los hombros; baja controlado hasta unos 90° o algo más, sin despegar la cadera, y sube lo más rápido que puedas", "4 × 8–12","Es el ejercicio principal de cuádriceps y glúteo del día: se carga mucho peso con la espalda apoyada y sin agarre."],
     ["rumano", "Peso muerto rumano", "Rodillas algo flexionadas y espalda neutra", "3 × 8–10", "Trabaja femoral y glúteo muy estirados."],
     ["curl-femoral-sentado", "Curl femoral sentado", "Inclínate un poco hacia delante", "3 × 10–12", "Hizo crecer el femoral más que el curl tumbado (estudio de Maeo, 2021)."],
     ["extension-cuadriceps", "Extensión de cuádriceps", "Pausa de 1 segundo arriba", "3 × 12–15", "La única forma de trabajar bien el recto femoral, la parte del cuádriceps que la prensa apenas trabaja."],
@@ -32,10 +32,36 @@ const DAYS = [
   ], extra: "<b>Extra de brazos (opcional, 10 min):</b> 2 series de curl con mancuernas y 2 de extensión de tríceps sobre la cabeza. Así entrenas los brazos dos veces por semana, que suele funcionar mejor que una." },
 ];
 
+// ---- Saltos para saltar más (meta: el mate). Van los primeros del Día 3, con las piernas frescas, y sin material ----
+const SALTO = {
+  tobillo: ["saltos-tobillo", "Saltitos de tobillo", "Antes, 5 min de bici o trote suave. Piernas casi rectas: rebota en la punta y toca el suelo lo mínimo", "3 × 12", "Entrena el rebote del tobillo: aprovechar el suelo en vez de hundirte en él."],
+  pausa: ["salto-pausa", "Sentadilla con salto (con pausa)", "Baja a media sentadilla, aguanta 2 segundos y salta lo más alto que puedas; cae suave", "3 × 5", "Al salir desde parado, las piernas tienen que sacar toda la potencia sin ayudarse del rebote."],
+  vertical: ["salto-vertical", "Salto vertical a tope", "Coge impulso con los brazos, toca lo más alto que puedas y colócate bien antes del siguiente", "3 × 5", "Es justo lo que quieres mejorar. Cada salto al máximo: si ya saltas menos, para."],
+  carrera: ["salto-carrera", "Salto con carrera", "2 o 3 pasos y salta hacia arriba; prueba a dos pies y a un pie", "3 × 3", "Así se hace un mate: convertir la carrera en altura."],
+  seguidos: ["saltos-seguidos", "Saltos seguidos", "Cae y vuelve a saltar al momento, como si el suelo quemara", "3 × 5", "Enseña a rebotar rápido: cuanto menos tiempo en el suelo, mejor."],
+};
+const SALTOS = new Set(Object.values(SALTO).map(e => e[0]));
+const DESCANSO_SALTO = { "saltos-tobillo": 45, "salto-pausa": 75, "salto-vertical": 90, "salto-carrera": 90, "saltos-seguidos": 90 };
+// La fase sube según los días de salto que lleves hechos, no según el calendario: si faltas una semana, no avanza
+const FASES = [
+  { desde: 0, saltos: ["tobillo", "pausa", "vertical"], texto: "aprender a caer suave, sin ruido y con las rodillas en la línea de los pies" },
+  { desde: 4, saltos: ["tobillo", "pausa", "vertical", "carrera"], texto: "entran los saltos con carrera" },
+  { desde: 8, saltos: ["tobillo", "seguidos", "vertical", "carrera"], texto: "saltos seguidos, rebotando rápido" },
+];
+const FUERZA_PIERNA = [...DAYS[2].ex], NOTA_PIERNA = DAYS[2].note;
+DAYS[2].ojo = "<b>Saltos:</b> cada uno al máximo y cayendo suave. Si vienes sin dormir, haz solo la fuerza. Si te duele debajo de la rótula o en el tendón de Aquiles, para y quita los saltos ese día.";
+
 const $ = (id) => document.getElementById(id);
 const TABS = [...DAYS];
 // pullover y sentadilla ya no están en la rutina, pero sus anotaciones antiguas siguen saliendo en el Historial con su nombre
-const NOMBRE = Object.fromEntries([["pullover", { name: "Pullover en polea", dia: 2 }], ["sentadilla", { name: "Sentadilla", dia: 3 }], ...DAYS.flatMap(d => d.ex.map(e => [e[0], { name: e[1], dia: d.n }]))]);
+const NOMBRE = Object.fromEntries([["pullover", { name: "Pullover en polea", dia: 2 }], ["sentadilla", { name: "Sentadilla", dia: 3 }], ...Object.values(SALTO).map(e => [e[0], { name: e[1], dia: 3 }]), ...DAYS.flatMap(d => d.ex.map(e => [e[0], { name: e[1], dia: d.n }]))]);
+// Deja en el Día 3 los saltos de la fase en la que estás (los de hoy no cuentan hasta mañana, para que no cambie a mitad del entreno)
+function ponerSaltos() {
+  const n = new Set(historial.filter(h => SALTOS.has(h.ej) && h.fecha < isoHoy()).map(h => h.fecha)).size;
+  const i = FASES.reduce((a, f, k) => n >= f.desde ? k : a, 0), sig = FASES[i + 1], faltan = sig ? sig.desde - n : 0;
+  DAYS[2].ex = [...FASES[i].saltos.map(k => SALTO[k]), ...FUERZA_PIERNA];
+  DAYS[2].note = `Primero los saltos · ${NOTA_PIERNA} · Salto, fase ${i + 1} de 3: ${FASES[i].texto}${sig ? ` (la siguiente fase, tras ${faltan} ${faltan === 1 ? "día" : "días"} de salto más)` : ""}`;
+}
 const HIST = TABS.length; // índice de la pestaña Historial
 const MED = HIST + 1;  // vista Perfil (botón de arriba a la derecha)
 let perfil = {}; let docPerfil = null;
@@ -130,6 +156,7 @@ function renderDay() {
   const main = $("day");
   main.style.setProperty("--c", d.c);
   main.innerHTML = `${aviso ? `<div class="aviso">${aviso}</div>` : ""}<div class="day-title"><h2>${typeof d.n === "number" ? "Día " + d.n : "Hoy"} · ${d.title}</h2><p>${d.note}</p></div>
+    ${d.ojo ? `<div class="extra">${d.ojo}</div>` : ""}
     ${bloqueTiempo(d, plan)}
     <ol class="ex">${plan.ex.map(([id, name, alt, dose, why]) => {
       const h = deEjercicio(id);
@@ -162,7 +189,7 @@ function renderDay() {
             const kgDef = hechas.length ? hechas[hechas.length - 1].kg : prev?.kg ?? "";
             return `<span class="sn">${k + 1}</span>
             ${SIN_PESO.has(id) ? "" : `<input inputmode="decimal" aria-label="Serie ${k + 1}, kilos" data-k="${k}" data-f="kg" value="${esc(kgDef)}" placeholder="kg">`}
-            <input inputmode="numeric" aria-label="Serie ${k + 1}, repeticiones" data-k="${k}" data-f="reps" placeholder="${esc(prev?.reps ?? "reps")}">
+            <input inputmode="numeric" aria-label="Serie ${k + 1}, repeticiones" data-k="${k}" data-f="reps"${SALTOS.has(id) ? ` value="${esc(dose.split("×")[1].trim())}"` : ""} placeholder="${esc(prev?.reps ?? "reps")}">
             <span class="prev">${prev ? (sinKg(prev) ? esc(prev.reps) + " reps" : esc(prev.kg) + " kg × " + esc(prev.reps)) : ""}</span>
             <button type="button" class="set-ok" data-save="${k}" aria-label="Guardar serie ${k + 1}">✓</button>`; }).join("")}
           </div>` : `<div class="hechas"><span class="ok">Ejercicio completado</span><button type="button" class="hist-toggle" data-mas="${id}">+ Añadir otra serie</button></div>`}`}
@@ -346,6 +373,7 @@ function bindBorrar(root) {
 }
 
 function render() {
+  ponerSaltos();
   renderTabs();
   $("perfil-btn").setAttribute("aria-pressed", current === MED);
   document.querySelector(".modo").hidden = current >= HIST;
@@ -403,7 +431,7 @@ const TOPE_DESCANSO = { "remo-polea": 150 }; // grande, pero con 2 series de 10�
 const PRIORIDAD = {
   1: ["press-inclinado", "triceps-cabeza", "press-banca", "aperturas-polea", "fondos-maquina", "press-declinado"],
   2: ["dominadas", "remo-apoyo", "curl-predicador", "jalon-unilateral", "remo-polea", "curl-inclinado"],
-  3: ["prensa", "rumano", "curl-femoral-sentado", "extension-cuadriceps", "gemelos"],
+  3: ["salto-vertical", "prensa", "rumano", "salto-carrera", "salto-pausa", "saltos-seguidos", "curl-femoral-sentado", "extension-cuadriceps", "saltos-tobillo", "gemelos"],
   4: ["press-militar", "laterales-polea", "crunch-maquina", "pajaro", "crunch-inverso", "curl-muneca"],
 };
 // Medido en tus sesiones: ~1 min por serie grande, 50 s por serie de aislamiento y 2 min para cambiar de máquina
@@ -413,10 +441,10 @@ try { const t = JSON.parse(localStorage.getItem("rutina-tiempo")); if (t?.fecha 
 function guardarTiempo() { try { localStorage.setItem("rutina-tiempo", JSON.stringify({ fecha: isoHoy(), min: tiempo, anadidos })); } catch {} }
 const fmtT = (seg) => `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")}`;
 const fmtMin = (seg) => { const m = Math.round(seg / 60); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " min" : ""}` : `${m} min`; };
-function descanso(ej, min = tiempo) { const [g, a] = DESCANSOS[min] || DESCANSOS[0]; return GRANDES.has(ej) ? Math.min(g, TOPE_DESCANSO[ej] ?? g) : a; }
+function descanso(ej, min = tiempo) { if (DESCANSO_SALTO[ej]) return DESCANSO_SALTO[ej]; const [g, a] = DESCANSOS[min] || DESCANSOS[0]; return GRANDES.has(ej) ? Math.min(g, TOPE_DESCANSO[ej] ?? g) : a; }
 function duracion(plan, min) {
   let seg = min === 20 ? 180 : 300; // calentamiento
-  plan.forEach(([id, n]) => { seg += T_CAMBIO + n * ((GRANDES.has(id) ? T_SERIE[0] : T_SERIE[1]) + descanso(id, min)); });
+  plan.forEach(([id, n]) => { const salto = SALTOS.has(id); seg += (salto ? 30 : T_CAMBIO) + n * ((salto ? 20 : GRANDES.has(id) ? T_SERIE[0] : T_SERIE[1]) + descanso(id, min)); });   // los saltos no tienen máquina que preparar
   if (plan.length) seg -= descanso(plan[plan.length - 1][0], min); // tras la última serie no se descansa
   return seg;
 }
@@ -509,7 +537,7 @@ function bloqueTiempo(d, plan) {
   const series = Object.values(plan.series).reduce((x, y) => x + y, 0);
   return `<div class="tiempo">
     <div class="tiempo-op" role="group" aria-label="Tiempo que tienes hoy"><span>¿Cuánto tiempo tienes hoy?</span>${TIEMPOS.map(([m, t]) => `<button type="button" data-tiempo="${m}" aria-pressed="${tiempo === m}">${t}</button>`).join("")}</div>
-    <p><b>≈ ${fmtMin(plan.seg)}</b> con el calentamiento · ${plan.ex.length} ejercicios · ${series} series · descansos de ${fmtT(g)} en los grandes${g > TOPE_DESCANSO["remo-polea"] && plan.ex.some(e => e[0] === "remo-polea") ? ` (${fmtT(TOPE_DESCANSO["remo-polea"])} en el remo en polea)` : ""} y ${fmtT(a)} en el resto${tiempo === 20 ? " · calienta solo con 2 series ligeras del primer ejercicio" : ""}</p>
+    <p><b>≈ ${fmtMin(plan.seg)}</b> con el calentamiento · ${plan.ex.length} ejercicios · ${series} series · descansos de ${fmtT(g)} en los grandes${g > TOPE_DESCANSO["remo-polea"] && plan.ex.some(e => e[0] === "remo-polea") ? ` (${fmtT(TOPE_DESCANSO["remo-polea"])} en el remo en polea)` : ""} y ${fmtT(a)} en el resto${plan.ex.some(e => SALTOS.has(e[0])) ? " (en los saltos, de 0:45 a 1:30)" : ""}${tiempo === 20 ?" · calienta solo con 2 series ligeras del primer ejercicio" : ""}</p>
     ${plan.fuera.length ? `<p>Hoy fuera (tócalo para añadirlo):</p><div class="tiempo-op">${plan.fuera.map(e => `<button type="button" data-anadir="${e[0]}">+ ${esc(e[1])}</button>`).join("")}</div>` : ""}
   </div>`;
 }
@@ -518,7 +546,7 @@ function iniciarDescanso(ej, serie) {
   tTotal = descanso(ej);
   tFin = Date.now() + tTotal * 1000;
   try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch {}
-  $("t-label").innerHTML = `<b>Descanso · ${esc(NOMBRE[ej]?.name || "")}</b>${serie ? `Serie ${serie} hecha · ` : ""}${GRANDES.has(ej) ? "Ejercicio grande" : "Aislamiento"}: ${fmtT(tTotal)}`;
+  $("t-label").innerHTML = `<b>Descanso · ${esc(NOMBRE[ej]?.name || "")}</b>${serie ? `Serie ${serie} hecha · ` : ""}${SALTOS.has(ej) ? "Salto" : GRANDES.has(ej) ? "Ejercicio grande" : "Aislamiento"}: ${fmtT(tTotal)}`;
   $("timer").classList.remove("fin");
   $("timer").hidden = false; document.body.classList.add("con-timer");
   clearTimeout(tFinTimeout); clearInterval(tTick);
@@ -564,6 +592,13 @@ const TECNICA = {
   "curl-muneca": { musculo: "Antebrazo (flexores de la muñeca) y agarre", pasos: ["Siéntate en un banco con el antebrazo apoyado entero sobre el muslo o el banco, y las muñecas fuera del borde, con las palmas hacia arriba.", "Con una mancuerna o una barra Z ligera, deja que la mano baje hasta abrir los dedos casi del todo.", "Cierra los dedos y sube la mano doblando solo la muñeca, hasta lo más alto que puedas.", "Baja despacio. Usa poco peso: aquí manda el recorrido completo."], errores: ["Levantar el antebrazo del apoyo para ayudarte.", "Usar tanto peso que solo mueves un poco la muñeca.", "Bajar de golpe: la parte baja, con el antebrazo estirado, es la que más trabaja."] },
   "crunch-inverso": { musculo: "Abdominales, sobre todo la parte baja", pasos: ["Túmbate boca arriba con la espalda baja pegada al suelo, las rodillas dobladas a 90° y las piernas en el aire. Brazos a los lados o agarrando algo detrás de la cabeza.", "Aprieta el abdomen y enrolla la pelvis hacia las costillas, levantando la cadera unos centímetros del suelo.", "Aguanta 1 segundo arriba.", "Baja despacio hasta que los glúteos toquen el suelo, sin dejar caer las piernas."], errores: ["Balancear las piernas con impulso.", "Subir solo las rodillas sin levantar la pelvis: no trabaja el abdomen.", "Bajar de golpe y arquear la espalda baja."] },
 };
+Object.assign(TECNICA, {
+  "saltos-tobillo": { musculo: "Gemelos y tendón de Aquiles (el rebote)", pasos: ["De pie, piernas casi rectas y pies a la anchura de la cadera.", "Salta poco, empujando solo con los tobillos.", "Cae sobre la parte delantera del pie y vuelve a saltar enseguida.", "Los talones casi no tocan el suelo."], errores: ["Doblar mucho las rodillas: se convierte en otro ejercicio.", "Buscar mucha altura en vez de un contacto corto."] },
+  "salto-pausa": { musculo: "Cuádriceps y glúteo (potencia)", pasos: ["Pies a la anchura de los hombros. Baja la cadera hacia atrás hasta media sentadilla.", "Aguanta 2 segundos quieto.", "Salta hacia arriba con todo, sin volver a bajar antes.", "Cae suave, sin ruido, doblando rodillas y cadera, y colócate para la siguiente."], errores: ["Coger impulso antes de saltar.", "Caer con las piernas rígidas o con las rodillas hacia dentro."] },
+  "salto-vertical": { musculo: "Piernas y glúteo enteros", pasos: ["De pie, junto a una pared o bajo la canasta si puedes, para tener algo que tocar.", "Baja rápido a un cuarto de sentadilla llevando los brazos atrás.", "Salta enseguida, lanzando los brazos arriba, y toca lo más alto posible.", "Cae con los dos pies, suave, y descansa unos segundos antes del siguiente."], errores: ["Encadenar saltos a medias: aquí cada uno va al máximo.", "Bajar demasiado antes de saltar."] },
+  "salto-carrera": { musculo: "Piernas enteras, coordinación", pasos: ["Empieza a 2 o 3 pasos de donde quieres saltar.", "Acelera y haz el último paso largo y rápido.", "Frena con el pie de delante y transforma la velocidad en salto hacia arriba, con los brazos.", "Cae con los dos pies, amortiguando."], errores: ["Saltar hacia delante en vez de hacia arriba.", "Caer con una sola pierna o con la rodilla hacia dentro."] },
+  "saltos-seguidos": { musculo: "Gemelos, cuádriceps y el rebote", pasos: ["Haz un salto vertical.", "Al tocar el suelo, vuelve a saltar al instante, doblando poco las rodillas.", "Encadena las 5 repeticiones buscando altura con el mínimo tiempo en el suelo."], errores: ["Pararse abajo entre salto y salto.", "Seguir cuando ya caes pesado o con las rodillas hacia dentro."] },
+});
 const videoUrl = (name) => "https://www.youtube.com/results?search_query=" + encodeURIComponent("cómo hacer " + name + " técnica");
 function abrirInfo(id) {
   const t = TECNICA[id], n = NOMBRE[id]?.name || id;
@@ -733,7 +768,7 @@ function textoPeriodo(dias) {
   const ses = sesiones.filter(x => x.fecha >= desde && x.fecha <= hasta).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const med = medidas.filter(m => m.fecha >= desde && m.fecha <= hasta).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const medida = (k, nombre, u) => { const v = med.map(m => num(m[k])).filter(x => x != null); return v.length ? `${nombre} ${v.length > 1 ? `${fmtN(v[0])} → ${fmtN(v[v.length - 1])}` : fmtN(v[0])} ${u}` : ""; };
-  const medidasTxt = [medida("peso", "peso", "kg"), medida("cintura", "cintura", "cm"), medida("brazo", "brazo", "cm")].filter(Boolean).join(" · ");
+  const medidasTxt = [medida("peso", "peso", "kg"), medida("cintura", "cintura", "cm"), medida("brazo", "brazo", "cm"), medida("salto", "toque saltando", "cm")].filter(Boolean).join(" · ");
   return [
     `RESUMEN DE MIS ÚLTIMAS ${Math.round(dias / 7)} SEMANAS · del ${fmtFecha(desde)} al ${fmtFecha(hasta)}`,
     `${new Set(ents.map(h => h.fecha)).size} días con anotaciones, ${ses.length} ${ses.length === 1 ? "entrenamiento terminado" : "entrenamientos terminados"}`, "", introResumen(),
@@ -945,8 +980,20 @@ $("t-menos").addEventListener("click", () => { tFin -= 15000; pintarTimer(); });
 $("t-stop").addEventListener("click", pararTimer);
 
 // ---- Perfil: datos, cálculos, medidas y fuerza ----
-const METRICAS = [["peso", "Peso", "kg"], ["cintura", "Cintura", "cm"], ["brazo", "Brazo", "cm"], ["cuello", "Cuello", "cm"], ["pecho", "Pecho", "cm"], ["muslo", "Muslo", "cm"]];
+const METRICAS = [["peso", "Peso", "kg"], ["cintura", "Cintura", "cm"], ["brazo", "Brazo", "cm"], ["cuello", "Cuello", "cm"], ["pecho", "Pecho", "cm"], ["muslo", "Muslo", "cm"], ["salto", "Toque saltando", "cm"]];
 const PRINCIPALES = ["peso", "cintura", "brazo"];
+// Alturas desde el suelo (aro y tablero reglamentarios; la red y los mates, aproximados)
+const ESCALONES = [["Parte baja de la red", 265], ["Parte baja del tablero", 290], ["Aro", 305], ["Mate con pelota pequeña", 315], ["Mate", 320]];
+function bloqueMate(orden) {
+  const vals = orden.map(m => num(m.salto)), con = vals.filter(v => v != null);
+  const mejor = con.length ? Math.max(...con) : null, sig = mejor == null ? null : ESCALONES.find(([, cm]) => mejor < cm);
+  return `<section class="bloque" id="sec-mate">
+      <h3>Camino al mate</h3>
+      <p class="nota">Cada 4 semanas, descansado: salta junto a una pared o bajo la canasta y mide desde el suelo hasta lo más alto que toques. Apúntalo abajo, en «Toque saltando».</p>
+      ${mejor == null ? "" : `<div class="tiles"><div class="tile"><span class="k">Tu mejor toque</span><span class="v">${fmtN(mejor)} <small>cm</small></span><span class="dlt">${con.length > 1 ? fmtD(mejor - con[0], "cm") + " desde la primera vez" : "Primera medida"}</span>${spark(vals)}</div><div class="tile"><span class="k">Siguiente escalón</span><span class="v">${sig ? `${fmtN(sig[1] - mejor)} <small>cm</small>` : "¡Mate!"}</span><span class="dlt">${sig ? "te faltan para: " + esc(sig[0].toLowerCase()) : "Ya llegas a la altura de un mate"}</span></div></div>`}
+      <ul class="lista-antiguos">${ESCALONES.map(([n, cm]) => `<li>${mejor != null && mejor >= cm ? "✓ " : ""}${n} · ${cm} cm${mejor != null && mejor < cm ? ` · faltan ${fmtN(cm - mejor)}` : ""}</li>`).join("")}</ul>
+    </section>`;
+}
 const LEVANTAMIENTOS = [["press-banca", "Press de banca"], ["press-inclinado", "Press inclinado"], ["prensa", "Prensa"], ["sentadilla", "Sentadilla"], ["rumano", "Peso muerto rumano"], ["press-militar", "Press militar"], ["remo-apoyo", "Remo en T"]];
 const num = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const fmtN = (n, d = 1) => n == null || !Number.isFinite(n) ? "—" : n.toLocaleString("es-ES", { maximumFractionDigits: d });
@@ -1062,6 +1109,8 @@ function renderMed() {
       <div class="tiles">${calc}</div>
       ${orden.length > 1 ? `<div class="lectura">${lectura(pri, ult)}</div>` : ""}
     </section>
+
+    ${bloqueMate(orden)}
 
     <section class="bloque">
       <h3>Medidas de la semana</h3>
@@ -1185,7 +1234,7 @@ function saveLocal() { try { localStorage.setItem(LS, JSON.stringify(historial))
 
 function numSeries(dose) { return Number(dose.split("×")[0]) || 3; }
 // Ejercicios de peso corporal: solo repeticiones, sin casilla de kilos
-const SIN_PESO = new Set(["crunch-inverso"]);
+const SIN_PESO = new Set(["crunch-inverso", ...SALTOS]);
 const sinKg = (x) => x.kg === "" || x.kg == null;
 function resumen(series) {
   if (series.every(sinKg)) return `${series.map(x => x.reps).join(", ")} reps`;
@@ -1388,6 +1437,7 @@ try { historial = JSON.parse(localStorage.getItem(LS) || "[]"); } catch {}
 try { medidas = JSON.parse(localStorage.getItem("rutina-medidas") || "[]"); } catch {}
 try { perfil = JSON.parse(localStorage.getItem("rutina-perfil") || "{}"); } catch {}
 try { sesiones = JSON.parse(localStorage.getItem("rutina-sesiones") || "[]"); } catch {}
+ponerSaltos();
 cerrarPorInactividad("inicio");   // antes de elegir el día que toca: un entreno que se quedó abierto se cierra primero
 abrirSiguiente();
 render();
